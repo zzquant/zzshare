@@ -2,7 +2,7 @@ import requests
 from typing import Any, Optional, Dict, Callable, List, Union
 import pandas as pd
 
-from zzshare.core import BaseDataApi
+from zzshare.core import ApiParameterError, BaseDataApi
 from zzshare.utils import kline_data_to_df, plate_kline_to_df, finance_data_to_df, trend_data_to_df
 from zzshare.logger import logger
 
@@ -637,12 +637,16 @@ class DataApi(BaseDataApi):
                         data = body.get("data")
                     else:
                         data = body
+            elif res.status_code == 422:
+                raise ApiParameterError(str(res.json().get("detail", res.text)))
             elif res.status_code == 401:
                 logger.error("Unauthorized. Please check your API token at https://quant.zizizaizai.com/me/profile")
             elif res.status_code == 429:
                 logger.warning(f"Rate limit exceeded. {res.text}")
             else:
                 logger.error(f"HTTP Error: {res.status_code} - {res.text}")
+        except ApiParameterError:
+            raise
         except Exception as e:
             logger.exception(f"Request Error: {e}")
             data = None
@@ -825,12 +829,16 @@ class DataApi(BaseDataApi):
                         data = body.get("data")
                     else:
                         data = body
+            elif res.status_code == 422:
+                raise ApiParameterError(str(res.json().get("detail", res.text)))
             elif res.status_code == 401:
                 logger.error("Unauthorized. Please check your API token at https://quant.zizizaizai.com/me/profile")
             elif res.status_code == 429:
                 logger.warning(f"Rate limit exceeded. {res.text}")
             else:
                 logger.error(f"HTTP Error: {res.status_code} - {res.text}")
+        except ApiParameterError:
+            raise
         except Exception as e:
             logger.exception(f"Request Error: {e}")
             data = None

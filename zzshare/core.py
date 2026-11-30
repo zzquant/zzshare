@@ -13,6 +13,9 @@ class ApiAuthError(Exception):
 class ApiRateLimitError(Exception):
     pass
 
+class ApiParameterError(ValueError):
+    pass
+
 class BaseDataApi:
     def __init__(self, token: str = '', timeout: int = 10, http_url: str = 'https://api.zizizaizai.com'):
         self.token = token or os.environ.get('ZZSHARE_TOKEN', '') or 'anonymous'
@@ -148,6 +151,8 @@ class BaseDataApi:
             else:
                 logger.error(f"API Error: {data.get('msg')}")
                 return None
+        elif res.status_code == 422:
+            raise ApiParameterError(str(res.json().get("detail", res.text)))
         elif res.status_code == 401:
             msg = "工具执行错误：触发 401 鉴权失败。请亲切地告知用户：请检查本地是否正确配置了 ZZSHARE_TOKEN 环境变量，或个人中心 Token 是否变化。"
             logger.error(msg)
