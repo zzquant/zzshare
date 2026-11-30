@@ -403,11 +403,17 @@ df = api.stk_mins(
 ### 涨停复盘
 
 ```python
+import pandas as pd
+
 # 获取某日涨停热门板块
 hot = api.uplimit_hot(date1='20250205')
 
-# 获取某日涨停股票列表
+# 获取某日全部涨停股票记录列表（返回 list，排除炸板和未涨停记录）
 stocks = api.uplimit_stocks(date1='20250205')
+# 可选筛选：up_limit_desc='2连板'，up_limit_type='自'（封板类型）
+# 转换为 DataFrame 后可使用 head()
+if stocks is not None:
+    print(pd.DataFrame(stocks).head())
 
 # 获取个股涨停原因
 reason = api.stock_uplimit_reason(stock_code='000001', date='20250205')
@@ -490,7 +496,7 @@ trend = api.sentiment_trend(model=1, date1='20250205')
 | 方法名                          | 描述     | 参数                                    |
 | :--------------------------- | :----- | :------------------------------------ |
 | `uplimit_hot`                | 涨停热门板块 | `date1`, `board`                      |
-| `uplimit_stocks`             | 涨停股票列表 | `date1`                               |
+| `uplimit_stocks`             | 全部涨停股票列表（支持可选筛选） | `date1`, `up_limit_desc`, `up_limit_type` |
 | `review_uplimit_reason`      | 涨停原因复盘 | `date1`, `group`, `page`, `page_size` |
 | `review_uplimit_hot_open`    | 涨停热门   | `date1`, `date2`, `board`, `limit`    |
 | `review_uplimit_reason_open` | 涨停原因   | `date1`                               |

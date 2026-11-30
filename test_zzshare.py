@@ -72,6 +72,14 @@ print(basic)
 # print(df)
 
 
+# 涨停数据：返回 list，转换后可使用 DataFrame 方法
+stocks = api.uplimit_stocks("2026-11-30")
+if stocks is None:
+    raise RuntimeError("涨停数据请求失败，请检查接口日志")
+df = pd.DataFrame(stocks)
+print(df.head())
+
+
 # 板块列表
 # plates = api.plates_list(plate_type=17)
 # print(plates)

@@ -34,9 +34,9 @@ class DataApi(BaseDataApi):
         ),
         "uplimit_stocks": (
             "v3/open/review/uplimit/stocks/{date1}",
-            ["date1"],
+            ["date1", "up_limit_desc", "up_limit_type"],
             None,
-            "获取指定日期所有涨停股票的列表"
+            "获取指定日期全部涨停股票记录列表；支持 up_limit_desc 和 up_limit_type 可选筛选"
         ),
         # Sentiment Data
         "market_plate_stocks": (
