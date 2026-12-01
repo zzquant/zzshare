@@ -196,11 +196,26 @@ class DataApi(BaseDataApi):
             "龙虎榜知名游资/席位的历史交易轨迹"
         ),
         # 板块数据
+        "ths_boards": (
+            "v3/market/ths/boards", ["kind", "level", "date"], None,
+            "同花顺行业(1/2/3级)和常规概念列表；date为YYYY-MM-DD，省略取最近完整快照"
+        ),
+        "ths_board_members": (
+            "v3/market/ths/boards/{kind}/{code}/members", ["kind", "code", "date", "history"], None,
+            "同花顺板块成分股；history=true返回截至查询日的多段调入调出记录，初始批次time_in按约定为2005-01-01，实际源覆盖另行披露"
+        ),
+        "ths_stock_boards": (
+            "v3/market/ths/stocks/{stock_code}/boards", ["stock_code", "kind", "date", "history"], None,
+            "个股同花顺行业或概念归属；stock_code须带.SH/.SZ/.BJ后缀"
+        ),
+        "ths_boards_coverage": (
+            "v3/market/ths/coverage", [], None, "同花顺板块完整快照覆盖范围与区间语义"
+        ),
         "plates_list": (
             "v3/market/plates/{plate_type}",
             ["plate_type"],
             None,
-            "获取指定类型（（17(题材)/15(概念)/14(行业)）的所有板块列表"
+            "获取板块列表：17题材/15概念/14行业（开盘啦），24行业/25概念（同花顺）"
         ),
         "plates_rank": (
             "v3/market/plates/{plate_type}/rank",

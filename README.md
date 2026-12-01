@@ -761,3 +761,19 @@ MIT License
 <p align="center">
   ⭐ 如果这个项目对你有帮助，请给它一个 Star！
 </p>
+
+
+### 同花顺行业、概念与历史成分股
+
+SuperMind逐交易日重建的行业和常规概念，复用板块类型24/25。支持行业层级、历史调入调出和按日期查询。
+
+```python
+pro.ths_boards(kind="industry", level=2, date="2026-11-30")
+pro.ths_boards(kind="concept", date="2026-11-30")
+pro.ths_board_members(kind="industry", code="881271", date="2026-11-30")
+pro.ths_board_members(kind="concept", code="885284", history=True)
+pro.ths_stock_boards(stock_code="600519.SH", kind="industry", history=True)
+pro.ths_boards_coverage()
+```
+
+响应含date/items/coverage，日期YYYY-MM-DD，省略取最近完整交易日。行业有1/2/3级；代码沿用六位指数代码，无指数的行业使用T分类代码。初始time_in按业务约定为2005-01-01，实际源成员覆盖起点通过membership_coverage_start披露；更早成员数据缺失会报错。调出日不包含，重新调入保留多段历史，历史查询隐藏未来调出日期。
