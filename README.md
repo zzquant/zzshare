@@ -460,6 +460,47 @@ stocks = api.market_plate_stocks(plate_type=17, plate_code='801660', date1='2026
 plate_kline = api.plate_kline(b_code="883957", date1="20240101", date2="20260428")
 ```
 
+#### 同花顺行业、概念与历史成分股
+
+使用 `zzshare >= 0.4.18`。同花顺行业支持一级、二级、三级分类，概念支持历史成份股及调入调出记录；原有板块类型中，`24` 为同花顺行业，`25` 为同花顺概念。
+
+```python
+import zzshare
+
+api = zzshare.pro_api()
+
+# 查询某个交易日的二级行业列表；level 可取 1、2、3，省略则返回全部层级
+industries = api.ths_boards(kind="industry", level=2, date="2026-11-30")
+
+# 查询概念列表；省略 date 时取最近已同步的完整交易日
+concepts = api.ths_boards(kind="concept")
+
+# 查询某个交易日的行业成份股；code 可从行业列表的 plate_code 取得
+members = api.ths_board_members(
+    kind="industry", code="881271", date="2026-11-30"
+)
+print(members["items"])
+
+# 查询截至指定日期的概念成员调入、调出记录，包含已调出成员及重新调入的多段记录
+history = api.ths_board_members(
+    kind="concept", code="885284", date="2026-11-30", history=True
+)
+
+# 反查个股截至指定日期的行业归属历史；kind="concept" 可查概念归属
+stock_boards = api.ths_stock_boards(
+    stock_code="600519.SH", kind="industry", date="2026-11-30", history=True
+)
+
+# 查看已同步日期范围、实际源成员数据起点及区间规则
+coverage = api.ths_boards_coverage()
+```
+
+列表及成员接口返回字典，包含 `date`、`items`、`coverage`；覆盖范围接口直接返回覆盖信息字典。日期使用 `YYYY-MM-DD`，指定日期须为已完整同步的交易日。
+
+成员记录的有效区间为 `[time_in, time_out)`：调入日包含，调出日不包含；`time_out=None` 表示截至查询日仍有效。历史查询隐藏查询日之后的调出日期。板块代码通常使用六位指数代码，无关联指数的行业使用T分类代码；行业成员查询也接受T分类代码。
+
+初始批次的 `time_in=2005-01-01` 是业务基线，不表示源数据完整覆盖到2005年。每个板块实际可查询的成员起点通过 `membership_coverage_start` 返回，查询缺失的早期成员数据会明确报错。
+
 ### 情绪指标
 
 ```python
@@ -529,6 +570,11 @@ trend = api.sentiment_trend(model=1, date1='20250205')
 | `plates_list`         | 板块列表    | `plate_type`                                       |
 | `plates_trend`        | 板块趋势    | `plate_type`, `plate_code`, `day_start`, `day_end` |
 | `plates_stocks`       | 板块成分股   | `plate_type`, `plate_code`, `date`                 |
+| `ths_boards` | 同花顺行业、概念列表 | `kind`, `level`, `date` |
+| `ths_board_members` | 同花顺板块成份股及调入调出历史 | `kind`, `code`, `date`, `history` |
+| `ths_stock_boards` | 个股同花顺行业、概念归属 | `stock_code`, `kind`, `date`, `history` |
+| `ths_boards_coverage` | 同花顺板块同步覆盖范围 | 无 |
+| `ths_hot_top`   | 同花顺热度排行 | `date1`, `top_n` |
 
 ### K线数据
 
@@ -761,19 +807,3 @@ MIT License
 <p align="center">
   ⭐ 如果这个项目对你有帮助，请给它一个 Star！
 </p>
-
-
-### 同花顺行业、概念与历史成分股
-
-SuperMind逐交易日重建的行业和常规概念，复用板块类型24/25。支持行业层级、历史调入调出和按日期查询。
-
-```python
-pro.ths_boards(kind="industry", level=2, date="2026-11-30")
-pro.ths_boards(kind="concept", date="2026-11-30")
-pro.ths_board_members(kind="industry", code="881271", date="2026-11-30")
-pro.ths_board_members(kind="concept", code="885284", history=True)
-pro.ths_stock_boards(stock_code="600519.SH", kind="industry", history=True)
-pro.ths_boards_coverage()
-```
-
-响应含date/items/coverage，日期YYYY-MM-DD，省略取最近完整交易日。行业有1/2/3级；代码沿用六位指数代码，无指数的行业使用T分类代码。初始time_in按业务约定为2005-01-01，实际源成员覆盖起点通过membership_coverage_start披露；更早成员数据缺失会报错。调出日不包含，重新调入保留多段历史，历史查询隐藏未来调出日期。
