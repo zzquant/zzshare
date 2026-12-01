@@ -4,6 +4,11 @@ import pandas as pd
 from zzshare import DataApi
 # pd.set_option('display.max_columns', None)  # 显示所有列
 # pd.set_option('display.width', 1000)        # 设置显示宽度
+# 注意检查 pyproject.toml 中的 version 是否与实际版本一致
+# git push
+# git tag v0.4.15
+# git push origin v0.4.15
+
 
 # 初始化日志
 zzshare.set_level('INFO')
@@ -16,10 +21,7 @@ api = DataApi(
 
 # 直接打印出 api 支持的所有接口名字
 # print([method for method in dir(api) if not method.startswith('_')])
-# 注意检查 pyproject.toml 中的 version 是否与实际版本一致
-# git push
-# git tag v0.4.13
-# git push origin v0.4.13
+
 
 # 获取日线行情
 # df = api.daily(ts_code='920978.BJ', start_date='20250101', end_date='20250131')
@@ -71,13 +73,13 @@ print(basic)
 # df = api.stk_mins(ts_code='600000.SH',  trade_time='20260413', freq='1min')
 # print(df)
 
-
-# 涨停数据：返回 list，转换后可使用 DataFrame 方法
+#涨停数据测试
+# 默认获取全部涨停板，筛选参数可按需传入
 stocks = api.uplimit_stocks("2026-11-30")
 if stocks is None:
     raise RuntimeError("涨停数据请求失败，请检查接口日志")
 df = pd.DataFrame(stocks)
-print(df.head())
+print(df)
 
 
 # 板块列表
@@ -116,27 +118,27 @@ print(df.head())
 #    获取板块日级别历史指标走势（每日一行，包含当日涨跌幅、主力资金、热度排名等）。
 
 # (1) 板块最新/当日 1 分钟级分时数据 (返回原始 Dict)
-print("\n=== 1. 板块当日分时走势 (1分钟分时点位，原始数据) ===")
-fenshi_dict = api.trend_minute(code='801660')
-if isinstance(fenshi_dict, dict):
-    print(f"板块代码: {fenshi_dict.get('code')}, 日期: {fenshi_dict.get('day')}, 昨收点位: {fenshi_dict.get('preclose_px')}")
-    print(f"分时分钟数: {len(fenshi_dict.get('trend', []))} 根")
-    print("前 3 根分时 [时间, 点位, 均价, 成交量, 方向]:", fenshi_dict.get('trend', [])[:3])
-else:
-    print(fenshi_dict)
+# print("\n=== 1. 板块当日分时走势 (1分钟分时点位，原始数据) ===")
+# fenshi_dict = api.trend_minute(code='801660')
+# if isinstance(fenshi_dict, dict):
+#     print(f"板块代码: {fenshi_dict.get('code')}, 日期: {fenshi_dict.get('day')}, 昨收点位: {fenshi_dict.get('preclose_px')}")
+#     print(f"分时分钟数: {len(fenshi_dict.get('trend', []))} 根")
+#     print("前 3 根分时 [时间, 点位, 均价, 成交量, 方向]:", fenshi_dict.get('trend', [])[:3])
+# else:
+#     print(fenshi_dict)
 
 # (2) 板块分钟级分时数据直接转为 DataFrame
-print("\n=== 2. 板块当日分时走势 (DataFrame 格式) ===")
-df_fenshi = api.trend_minute(code='801660', as_df=True)
-print(df_fenshi.head(10))
-print(df_fenshi.tail(5))
+# print("\n=== 2. 板块当日分时走势 (DataFrame 格式) ===")
+# df_fenshi = api.trend_minute(code='801660', as_df=True)
+# print(df_fenshi.head(10))
+# print(df_fenshi.tail(5))
 
 # (3) 查询指定历史日期的板块 1 分钟级分时走势
-print("\n=== 3. 板块历史某日分时走势 (2026-10-30) ===")
-df_fenshi_his = api.trend_minute(code='801660', date='2026-10-30', as_df=True)
-print(f"历史分时记录数: {len(df_fenshi_his)} 条")
-if not df_fenshi_his.empty:
-    print(df_fenshi_his[['trade_time', 'price', 'avg_price', 'vol', 'pct_chg']].head())
+# print("\n=== 3. 板块历史某日分时走势 (2026-10-30) ===")
+# df_fenshi_his = api.trend_minute(code='801660', date='2026-10-30', as_df=True)
+# print(f"历史分时记录数: {len(df_fenshi_his)} 条")
+# if not df_fenshi_his.empty:
+#     print(df_fenshi_his[['trade_time', 'price', 'avg_price', 'vol', 'pct_chg']].head())
 
 # (4) 区别说明：板块日级别历史走势与指标数据 (每日 1 条)
 # daily_trend = api.plates_trend(plate_type=17, plate_code='801660', day_start='20260401', day_end='20261016')
