@@ -571,6 +571,22 @@ trend = api.sentiment_trend(model=1, date1='20250205')
 | `topic_table_detail` | 获取题材库表格详情 | `tid` |
 | `topic_table_stocks` | 获取题材下个股列表 | `tid` |
 | `topic_kline` | 获取题材合成指数K线 | `tid`, `start_date` |
+| `topic_anchor_ranking` | 获取主线轮动排名及完整锚点股，需有效题材 VIP 或管理员权限 | `before`, `days` |
+
+设置 `ZZSHARE_TOKEN` 为题材 VIP 账号或管理员账号的 SDK Key。观察日 `before` 格式为 `YYYY-MM-DD`，默认北京时间当天。参数 `days` 取 1 至 10，默认 5。
+
+```python
+import zzshare
+
+pro = zzshare.pro_api()
+result = pro.topic_anchor_ranking(before="2026-12-01", days=5)
+```
+
+返回的 `days` 按交易日降序排列，每日的 `topics` 包含排名和各题材的 `anchors`。
+
+```bash
+zzshare-cli --format json topic_anchor_ranking --before 2026-12-01 --days 5
+```
 
 ### 实时数据
 
