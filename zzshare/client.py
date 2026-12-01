@@ -342,6 +342,12 @@ class DataApi(BaseDataApi):
             None,
             "获取题材库下关联的个股列表"
         ),
+        "topic_anchor_ranking": (
+            "v3/topic/tables/anchor-ranking",
+            ["before", "days"],
+            None,
+            "获取主线轮动排名及完整锚点股；before 为 YYYY-MM-DD，days 为 1–10（默认 5）；需有效题材 VIP 或管理员权限"
+        ),
         "topic_kline": (
             "v3/topic/table/{tid}/kline",
             ["tid", "start_date"],
