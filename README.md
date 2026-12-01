@@ -78,17 +78,6 @@ df = api.daily(ts_code='000001.SZ', start_date='20260302', end_date='20260331')
 print(df)
 ```
 
-### AI Agent / MCP 支持
-
-MCP与CLI共用68个接口的参数契约，提供必填项、类型、枚举及日期说明。Agent结果使用 `ok/data/metadata/error`，MCP失败同时标记 `isError`；默认关闭自动重试，披露请求次数、覆盖范围和输出截断状态。
-
-```bash
-zzshare-cli schema ths_board_members
-zzshare-cli --agent market_plate_stocks --plate_type 17 --plate_code 801660 --date1 20260817 --is_real 0 --limit 5
-```
-
-安装、MCP配置、错误处理、数据单位及覆盖边界详见 [AI Agent使用指南](AGENT_GUIDE.md)。本节功能从0.4.19起提供。升级注意：请求失败改为抛出异常，MCP改为结构化结果；旧代码请按下方异常处理示例适配。
-
 ### 请求配置与异常处理
 
 请求失败会抛出异常；只有服务端明确成功且没有记录时，接口才返回空列表或空 DataFrame。旧代码如果依赖请求失败返回 `None`，需要改为捕获异常。批量查询中途失败也会抛出异常，不返回未完成的部分数据。
@@ -805,6 +794,17 @@ pip install "zzshare[mcp]"
 如果你是在终端构建 AI 智能体（如 GStack Agent / OpenCode），可直接使用我们提供的 `zzshare-cli` 控制台工具进行快速提数。
 
 ***
+
+### AI Agent / MCP 支持
+
+MCP与CLI共用68个接口的参数契约，提供必填项、类型、枚举及日期说明。Agent结果使用 `ok/data/metadata/error`，MCP失败同时标记 `isError`；默认关闭自动重试，披露请求次数、覆盖范围和输出截断状态。
+
+```bash
+zzshare-cli schema ths_board_members
+zzshare-cli --agent market_plate_stocks --plate_type 17 --plate_code 801660 --date1 20260817 --is_real 0 --limit 5
+```
+
+安装、MCP配置、错误处理、数据单位及覆盖边界详见 [AI Agent使用指南](AGENT_GUIDE.md)。本节功能从0.4.19起提供。升级注意：请求失败改为抛出异常，MCP改为结构化结果；旧代码请参阅“请求配置与异常处理”中的示例适配。
 
 ## 💡 AI Agent 使用秘籍 (Pro Tips)
 
