@@ -1,4 +1,3 @@
-import requests
 from typing import Any, Optional, Dict, Callable, List, Union
 import pandas as pd
 
@@ -8,8 +7,8 @@ from zzshare.logger import logger
 
 
 class DataApi(BaseDataApi):
-    def __init__(self, token: str = '', timeout: int = 10, http_url: str = 'https://api.zizizaizai.com'):
-        super().__init__(token, timeout, http_url)
+    def __init__(self, token: str = '', timeout=10, http_url: str = 'https://api.zizizaizai.com', **transport_options):
+        super().__init__(token, timeout, http_url, **transport_options)
 
     SHORTCUTS = {
         "pct_tier": (
@@ -560,13 +559,12 @@ class DataApi(BaseDataApi):
             params["ts_code"] = ts_code
 
         url = f"{self.http_url}/v3/market/kline/realtime"
+        response = self._request_with_retry(url, params=params)
         try:
-            response = self._request_with_retry(url, params=params)
-            response.raise_for_status()
-            data = response.json().get("data", {}).get("list", [])
-        except Exception as e:
-            logger.exception(f"Request Error: {e}")
-            data = []
+            payload = self._decode_response(response)
+            data = payload.get("list", []) if isinstance(payload, dict) else payload
+        finally:
+            response.close()
         df = pd.DataFrame(data)
 
         base_cols = ['ts_code', 'name', 'pre_close', 'high', 'open', 'low', 'close', 'vol', 'amount', 'num', 'ask_price1', 'ask_volume1', 'bid_price1', 'bid_volume1']
@@ -647,30 +645,12 @@ class DataApi(BaseDataApi):
 
         params.update(kwargs)
         data: Optional[Union[Dict[str, Any], List[Any]]] = None
+        res = self._request_with_retry(url, params=params)
         try:
-            res = self._request_with_retry(url, params=params)
-            if res.status_code == 200:
-                body = res.json()
-                if isinstance(body, dict):
-                    if body.get("code") == 200:
-                        data = body.get("data")
-                    elif "data" in body:
-                        data = body.get("data")
-                    else:
-                        data = body
-            elif res.status_code == 422:
-                raise ApiParameterError(str(res.json().get("detail", res.text)))
-            elif res.status_code == 401:
-                logger.error("Unauthorized. Please check your API token at https://quant.zizizaizai.com/me/profile")
-            elif res.status_code == 429:
-                logger.warning(f"Rate limit exceeded. {res.text}")
-            else:
-                logger.error(f"HTTP Error: {res.status_code} - {res.text}")
-        except ApiParameterError:
-            raise
-        except Exception as e:
-            logger.exception(f"Request Error: {e}")
-            data = None
+            data = self._decode_response(res, allow_raw=True)
+        finally:
+            res.close()
+
         records: List[Dict[str, Any]] = []
         data_ts_code: Optional[str] = None
         if isinstance(data, list):
@@ -839,30 +819,11 @@ class DataApi(BaseDataApi):
         url = f"{self.http_url}/v3/market/kline/minute/{use_ts_code}"
 
         data: Optional[Union[Dict[str, Any], List[Any]]] = None
+        res = self._request_with_retry(url, params=params)
         try:
-            res = self._request_with_retry(url, params=params)
-            if res.status_code == 200:
-                body = res.json()
-                if isinstance(body, dict):
-                    if body.get("code") == 200:
-                        data = body.get("data")
-                    elif "data" in body:
-                        data = body.get("data")
-                    else:
-                        data = body
-            elif res.status_code == 422:
-                raise ApiParameterError(str(res.json().get("detail", res.text)))
-            elif res.status_code == 401:
-                logger.error("Unauthorized. Please check your API token at https://quant.zizizaizai.com/me/profile")
-            elif res.status_code == 429:
-                logger.warning(f"Rate limit exceeded. {res.text}")
-            else:
-                logger.error(f"HTTP Error: {res.status_code} - {res.text}")
-        except ApiParameterError:
-            raise
-        except Exception as e:
-            logger.exception(f"Request Error: {e}")
-            data = None
+            data = self._decode_response(res, allow_raw=True)
+        finally:
+            res.close()
 
         records: List[Dict[str, Any]] = []
         if isinstance(data, list):

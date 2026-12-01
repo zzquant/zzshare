@@ -3,3 +3,6 @@ include LICENSE
 recursive-include zzshare *.pyi
 global-exclude __pycache__
 global-exclude *.py[co]
+
+include AGENT_GUIDE.md
+include CHANGELOG.md

@@ -1,34 +1,102 @@
 # -*- coding: utf-8 -*-
+import math
+import os
+import time
+from datetime import timezone
+from email.utils import parsedate_to_datetime
+
 import requests
 from typing import Any, Optional, Dict, Callable, List, Tuple, Union
 
 from zzshare.logger import logger
 
 
-import os
+class ApiError(Exception):
+    """Base SDK failure with machine-readable HTTP/business status when available."""
+    def __init__(self, message, status_code=None, code=None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
 
-class ApiAuthError(Exception):
+
+class ApiAuthError(ApiError):
     pass
 
-class ApiRateLimitError(Exception):
+
+class ApiRateLimitError(ApiError):
     pass
 
-class ApiParameterError(ValueError):
+
+class ApiParameterError(ApiError, ValueError):
     pass
+
+
+class ApiHTTPError(ApiError):
+    pass
+
+
+class ApiBusinessError(ApiError):
+    pass
+
+
+class ApiResponseError(ApiError):
+    pass
+
+
+class ApiNetworkError(ApiError):
+    pass
+
+
+class ApiTimeoutError(ApiNetworkError):
+    pass
+
 
 class BaseDataApi:
-    def __init__(self, token: str = '', timeout: int = 10, http_url: str = 'https://api.zizizaizai.com'):
+    def __init__(self, token: str = '', timeout=10, http_url: str = 'https://api.zizizaizai.com', *,
+                 max_retries: int = 3, backoff_factor: float = 2, max_backoff: float = 30,
+                 total_timeout: Optional[float] = None,
+                 retry_statuses=(429, 500, 502, 503, 504), session=None):
+        def positive(value, name, zero=False):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or (value < 0 if zero else value <= 0):
+                raise ValueError("Invalid " + name)
+            return value
+        if isinstance(timeout, tuple):
+            if len(timeout) != 2:
+                raise ValueError("timeout must be a number or (connect, read) tuple")
+            self.timeout = tuple(positive(t, "timeout") for t in timeout)
+        else:
+            self.timeout = positive(timeout, "timeout")
+        if isinstance(max_retries, bool) or not isinstance(max_retries, int) or max_retries < 0:
+            raise ValueError("max_retries must be a non-negative integer")
+        self.max_retries = max_retries
+        self.backoff_factor = positive(backoff_factor, "backoff_factor", zero=True)
+        self.max_backoff = positive(max_backoff, "max_backoff", zero=True)
+        self.total_timeout = None if total_timeout is None else positive(total_timeout, "total_timeout")
+        self.retry_statuses = frozenset(retry_statuses)
+        if any(isinstance(s, bool) or not isinstance(s, int) or (s != 429 and not 500 <= s <= 599) for s in self.retry_statuses):
+            raise ValueError("retry_statuses supports only 429 and 5xx statuses")
         self.token = token or os.environ.get('ZZSHARE_TOKEN', '') or 'anonymous'
-        self.timeout = timeout
         self.http_url = http_url.rstrip('/')
-
-        self.headers = {}
-        if self.token:
-            # SDK 鉴权使用自定义请求头 sdk-key（非 Bearer Token）
-            self.headers['sdk-key'] = self.token
-
-        # 注册快捷方法（在 __init__ 中自动注册）
+        self.headers = {'sdk-key': self.token}
+        self._session = session if session is not None else requests.Session()
+        self._owns_session = session is None
+        self._closed = False
+        self.request_stats = {"requests": 0, "attempts": 0, "elapsed_seconds": 0.0, "retry_after": None}
         self._register_shortcuts()
+
+    def close(self):
+        if not self._closed:
+            self._closed = True
+            if self._owns_session:
+                self._session.close()
+
+    def __enter__(self):
+        if self._closed:
+            raise ApiNetworkError("Client is closed")
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
 
     # ====================== 快捷映射表 ======================
     # 格式：(路径模板, [路径/必填参数名列表], 可选的后处理函数)
@@ -90,80 +158,118 @@ class BaseDataApi:
 
             make_method()
 
-    def _request_with_retry(self, url: str, params: Optional[Dict] = None, max_retries: int = 3) -> requests.Response:
-        import time
-        retries = 0
-        backoff = 2
-        while True:
-            try:
-                res = requests.get(
-                    url,
-                    params=params,
-                    headers=self.headers,
-                    timeout=self.timeout
-                )
-                if res.status_code == 429:
-                    retries += 1
-                    if retries > max_retries:
-                        logger.warning(f"Reached max retries ({max_retries}) for rate limit.")
-                        return res
-                    
-                    retry_after = res.headers.get("Retry-After")
-                    if retry_after:
-                        try:
-                            sleep_time = float(retry_after) + 0.5
-                            logger.warning(f"Rate limit hit (429). Retrying after {sleep_time:.1f}s (from Retry-After)...")
-                        except ValueError:
-                            sleep_time = backoff
-                            logger.warning(f"Rate limit hit (429). Invalid Retry-After. Retrying after {sleep_time}s...")
-                            backoff *= 2
-                    else:
-                        sleep_time = backoff
-                        logger.warning(f"Rate limit hit (429). No Retry-After header. Retrying after {sleep_time}s...")
-                        backoff *= 2
-                    
-                    time.sleep(sleep_time)
-                    continue
-                return res
-            except requests.RequestException as e:
-                if retries >= max_retries:
-                    raise
-                retries += 1
-                logger.warning(f"Network error: {e}. Retrying after {backoff}s...")
-                time.sleep(backoff)
-                backoff *= 2
-
-    def _query(self, path: str, params: Optional[Dict] = None) -> Optional[Dict]:
-        if params is None:
-            params = {}
-
-        url = f"{self.http_url}/{path}"
+    def _request_with_retry(self, url: str, params: Optional[Dict] = None,
+                            max_retries: Optional[int] = None) -> requests.Response:
+        started = time.monotonic()
+        self.request_stats["requests"] += 1
         try:
-            res = self._request_with_retry(url, params=params)
-        except Exception as e:
-            logger.exception(f"Request Error: {e}")
-            return None
+            return self._request_with_retry_impl(url, params, max_retries)
+        finally:
+            self.request_stats["elapsed_seconds"] += max(0.0, time.monotonic() - started)
 
-        if res.status_code == 200:
-            data = res.json()
-            if data.get('code') == 20000 or data.get('code') == 200:
-                return data.get('data')
-            else:
-                logger.error(f"API Error: {data.get('msg')}")
-                return None
-        elif res.status_code == 422:
-            raise ApiParameterError(str(res.json().get("detail", res.text)))
-        elif res.status_code == 401:
-            msg = "工具执行错误：触发 401 鉴权失败。请亲切地告知用户：请检查本地是否正确配置了 ZZSHARE_TOKEN 环境变量，或个人中心 Token 是否变化。"
-            logger.error(msg)
-            raise ApiAuthError(msg)
-        elif res.status_code == 429:
-            msg = f"工具执行错误：触发频率限制 (429)。请亲切地告知用户：当前的 API 请求频次已达上限，建议稍作休息，或前往 zzshare 官网升级高级别会员以提升额度。附加信息: {res.text}"
-            logger.warning(msg)
-            raise ApiRateLimitError(msg)
-        else:
-            logger.error(f"HTTP Error: {res.status_code} - {res.text}")
-            return None
+    def _request_with_retry_impl(self, url: str, params: Optional[Dict] = None,
+                            max_retries: Optional[int] = None) -> requests.Response:
+        if self._closed:
+            raise ApiNetworkError("Client is closed; create a new API client")
+        retries = self.max_retries if max_retries is None else max_retries
+        if isinstance(retries, bool) or not isinstance(retries, int) or retries < 0:
+            raise ValueError("max_retries must be a non-negative integer")
+        started = time.monotonic()
+        for attempt in range(retries + 1):
+            remaining = None if self.total_timeout is None else self.total_timeout - (time.monotonic() - started)
+            if remaining is not None and remaining <= 0:
+                raise ApiTimeoutError("Request exceeded total_timeout")
+            timeout = self.timeout
+            if remaining is not None:
+                timeout = tuple(min(t, remaining) for t in timeout) if isinstance(timeout, tuple) else min(timeout, remaining)
+            response = None
+            failure = None
+            try:
+                self.request_stats["attempts"] += 1
+                response = self._session.get(url, params=params, headers=self.headers, timeout=timeout)
+            except requests.exceptions.SSLError as exc:
+                raise ApiNetworkError("TLS verification failed") from exc
+            except (requests.Timeout, requests.ConnectionError) as exc:
+                failure = exc
+            except requests.RequestException as exc:
+                raise ApiNetworkError("Request could not be sent") from exc
+            if self.total_timeout is not None and time.monotonic() - started >= self.total_timeout:
+                if response is not None:
+                    response.close()
+                raise ApiTimeoutError("Request exceeded total_timeout") from failure
+            if response is not None:
+                self.request_stats["retry_after"] = response.headers.get("Retry-After")
+            if failure is None and response.status_code not in self.retry_statuses:
+                return response
+            if attempt == retries:
+                if failure is not None:
+                    error = ApiTimeoutError if isinstance(failure, requests.Timeout) else ApiNetworkError
+                    raise error("Request failed after {} attempt(s)".format(attempt + 1)) from failure
+                return response
+            delay = min(self.max_backoff, self.backoff_factor * (2 ** min(attempt, 30)))
+            if response is not None:
+                retry_after = response.headers.get("Retry-After")
+                if retry_after:
+                    try:
+                        parsed = float(retry_after)
+                        if not math.isfinite(parsed) or parsed < 0:
+                            raise ValueError("Invalid Retry-After")
+                        delay = parsed
+                    except (ValueError, TypeError):
+                        try:
+                            retry_date = parsedate_to_datetime(retry_after)
+                            if retry_date.tzinfo is None:
+                                retry_date = retry_date.replace(tzinfo=timezone.utc)
+                            delay = max(0.0, retry_date.timestamp() - time.time())
+                        except (ValueError, TypeError, OverflowError):
+                            pass
+                    if delay > self.max_backoff:
+                        return response  # Do not retry before the server permits it.
+            remaining = None if self.total_timeout is None else self.total_timeout - (time.monotonic() - started)
+            if remaining is not None and delay >= remaining:
+                if response is not None:
+                    response.close()
+                raise ApiTimeoutError("Retry wait would exceed total_timeout") from failure
+            if response is not None:
+                response.close()
+            logger.warning("Temporary request failure; retry %s/%s after %.1fs", attempt + 1, retries, delay)
+            time.sleep(delay)
+        raise AssertionError("Unreachable retry state")
 
-    def query(self, api_name: str, params: Optional[Dict] = None) -> Optional[Dict]:
+    def _decode_response(self, response: requests.Response, allow_raw: bool = False) -> Any:
+        status = response.status_code
+        try:
+            body = response.json()
+        except ValueError as exc:
+            if status == 200:
+                raise ApiResponseError("Server returned invalid JSON", status_code=status) from exc
+            body = {}
+        detail = str(body.get("detail") or body.get("message") or body.get("msg") or "HTTP {}".format(status)) if isinstance(body, dict) else "HTTP {}".format(status)
+        detail = detail[:500]
+        if status == 401:
+            raise ApiAuthError(detail, status_code=status)
+        if status == 429:
+            raise ApiRateLimitError(detail, status_code=status)
+        if status in (400, 422):
+            raise ApiParameterError(detail, status_code=status)
+        if status != 200:
+            raise ApiHTTPError(detail, status_code=status)
+        if isinstance(body, dict) and "code" in body:
+            if body["code"] not in (200, 20000):
+                raise ApiBusinessError(detail, status_code=status, code=body["code"])
+            if "data" not in body:
+                raise ApiResponseError("Successful response is missing data", status_code=status)
+            return body["data"]
+        if allow_raw and (isinstance(body, list) or (isinstance(body, dict) and any(k in body for k in ("data", "list", "x")))):
+            return body.get("data", body) if isinstance(body, dict) else body
+        raise ApiResponseError("Unexpected API response envelope", status_code=status)
+
+    def _query(self, path: str, params: Optional[Dict] = None) -> Any:
+        response = self._request_with_retry("{}/{}".format(self.http_url, path.lstrip("/")), params=params or {})
+        try:
+            return self._decode_response(response)
+        finally:
+            response.close()
+
+    def query(self, api_name: str, params: Optional[Dict] = None) -> Any:
         return self._query(api_name, params)

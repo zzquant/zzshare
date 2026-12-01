@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Tuple, Union
 
+from zzshare.core import (ApiError, ApiAuthError, ApiRateLimitError, ApiParameterError, ApiHTTPError,
+                         ApiBusinessError, ApiResponseError, ApiNetworkError, ApiTimeoutError)
 from zzshare.client import DataApi
 from zzshare.logger import set_level
 
@@ -8,8 +10,8 @@ from zzshare.logger import set_level
 _default_api: Optional[DataApi] = None
 
 
-def pro_api(token: str = "", timeout: int = 10, http_url: str = "https://api.zizizaizai.com") -> DataApi:
-    return DataApi(token=token, timeout=timeout, http_url=http_url)
+def pro_api(token: str = "", timeout: Union[float, Tuple[float, float]] = 10, http_url: str = "https://api.zizizaizai.com", **transport_options: Any) -> DataApi:
+    return DataApi(token=token, timeout=timeout, http_url=http_url, **transport_options)
 
 
 def _get_default_api() -> DataApi:
@@ -79,4 +81,4 @@ for _shortcut_name in DataApi.SHORTCUTS:
     globals()[_shortcut_name] = _create_shortcut_proxy(_shortcut_name)
 
 
-__all__ = ["DataApi", "pro_api", "daily", "stock_basic", "query", "set_level", *[name for name in DataApi.SHORTCUTS if name != "daily"]]
+__all__ = ["ApiError", "ApiAuthError", "ApiRateLimitError", "ApiParameterError", "ApiHTTPError", "ApiBusinessError", "ApiResponseError", "ApiNetworkError", "ApiTimeoutError", "DataApi", "pro_api", "daily", "stock_basic", "query", "set_level", *[name for name in DataApi.SHORTCUTS if name != "daily"]]

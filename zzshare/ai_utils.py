@@ -1,6 +1,13 @@
 # -*- coding: utf-8 -*-
+import importlib.util
 import pandas as pd
 from typing import Dict, Any, Type, Optional, List
+
+def _table(df):
+    if importlib.util.find_spec("tabulate") is None:
+        return df.to_csv(index=False)
+    return df.to_markdown(index=False)
+
 
 def format_to_llm(data: Any, max_rows: int = 1000) -> str:
     """
@@ -10,8 +17,8 @@ def format_to_llm(data: Any, max_rows: int = 1000) -> str:
     if data is None or (isinstance(data, (list, pd.DataFrame)) and len(data) == 0):
         return (
             "数据为空 (Empty Data)。\n\n"
-            "💡 [系统建议] 如果返回为空，请确认查询日期是否为交易日（非周六日/节假日）。"
-            "您可以尝试调用 `trade_days` 接口核实最近的交易日期范围。"
+            "查询成功但未返回记录，原因尚未确认；请核对交易日、查询条件及源覆盖。"
+            "空结果不等于无交易、无事件或源数据完整。"
         )
 
     if isinstance(data, list) and isinstance(data[0], dict):
@@ -25,8 +32,8 @@ def format_to_llm(data: Any, max_rows: int = 1000) -> str:
     if df.empty:
         return (
             "数据为空 (Empty Data)。\n\n"
-            "💡 [系统建议] 如果返回为空，请确认查询日期是否为交易日（非周六日/节假日）。"
-            "您可以尝试调用 `trade_days` 接口核实最近的交易日期范围。"
+            "查询成功但未返回记录，原因尚未确认；请核对交易日、查询条件及源覆盖。"
+            "空结果不等于无交易、无事件或源数据完整。"
         )
 
     total_rows = len(df)
@@ -36,9 +43,9 @@ def format_to_llm(data: Any, max_rows: int = 1000) -> str:
         head_df = df.head(head_rows)
         tail_df = df.tail(tail_rows)
         
-        md_head = head_df.to_markdown(index=False)
+        md_head = _table(head_df)
         # 去掉 tail 表格的 title 行以保持连续性体验（也可保留）
-        md_tail = tail_df.to_markdown(index=False)
+        md_tail = _table(tail_df)
         
         return (
             f"⚠️ **注意：数据量过大 ({total_rows} 行)，已智能截取首尾 {max_rows} 行以保护上下文。**\n\n"
@@ -47,10 +54,10 @@ def format_to_llm(data: Any, max_rows: int = 1000) -> str:
             f"... [省略 {total_rows - max_rows} 行数据，请引导用户缩短 start_date/end_date 或使用 offset/limit 分页获取] ...\n"
             f"...\n"
             f"{md_tail}\n\n"
-            f"💡 提示大模型：您可以根据上述抽样数据给出趋势分析，若需精准数据计算，请调整查询的时间窗口。"
+            f"输出已截断，不应据此计算完整区间统计量；请缩小日期范围或分页获取完整数据。"
         )
     else:
-        return df.to_markdown(index=False)
+        return _table(df)
 
 
 # 参数推断提示工厂 (Semantic Typing)

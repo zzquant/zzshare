@@ -1,16 +1,29 @@
 # data_api.pyi
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple, Union, Iterable
+from requests import Session
 
 from pandas import DataFrame
 
 
 class DataApi:
+    request_stats: Dict[str, Any]
     def __init__(
         self,
         token: str = ...,
-        timeout: int = ...,
-        http_url: str = ...
+        timeout: Union[float, Tuple[float, float]] = ...,
+        http_url: str = ...,
+        *,
+        max_retries: int = ...,
+        backoff_factor: float = ...,
+        max_backoff: float = ...,
+        total_timeout: Optional[float] = ...,
+        retry_statuses: Iterable[int] = ...,
+        session: Optional[Session] = ...
     ) -> None: ...
+
+    def close(self) -> None: ...
+    def __enter__(self) -> "DataApi": ...
+    def __exit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> None: ...
 
     def query(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any: ...
 

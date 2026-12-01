@@ -29,3 +29,7 @@ env/
 test*.py
 plan_skill.md
 .pypirc
+
+# Keep the offline transport regression checks in version control.
+!/test/test_transport_offline.py
+!/test/test_agent_offline.py

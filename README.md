@@ -78,6 +78,61 @@ df = api.daily(ts_code='000001.SZ', start_date='20260302', end_date='20260331')
 print(df)
 ```
 
+### AI Agent / MCP 支持
+
+MCP与CLI共用68个接口的参数契约，提供必填项、类型、枚举及日期说明。Agent结果使用 `ok/data/metadata/error`，MCP失败同时标记 `isError`；默认关闭自动重试，披露请求次数、覆盖范围和输出截断状态。
+
+```bash
+zzshare-cli schema ths_board_members
+zzshare-cli --agent market_plate_stocks --plate_type 17 --plate_code 801660 --date1 20260817 --is_real 0 --limit 5
+```
+
+安装、MCP配置、错误处理、数据单位及覆盖边界详见 [AI Agent使用指南](AGENT_GUIDE.md)。本节功能从0.4.19起提供。升级注意：请求失败改为抛出异常，MCP改为结构化结果；旧代码请按下方异常处理示例适配。
+
+### 请求配置与异常处理
+
+请求失败会抛出异常；只有服务端明确成功且没有记录时，接口才返回空列表或空 DataFrame。旧代码如果依赖请求失败返回 `None`，需要改为捕获异常。批量查询中途失败也会抛出异常，不返回未完成的部分数据。
+
+```python
+import zzshare
+
+try:
+    with zzshare.pro_api(
+        timeout=(5, 20),       # 连接超时5秒，读取超时20秒；也兼容 timeout=10
+        max_retries=2,        # 最多重试2次，总计最多请求3次；0表示不重试
+        backoff_factor=1,     # 退避等待1、2、4……秒
+        max_backoff=15,       # 最大退避等待15秒
+        total_timeout=45,     # 本次调用的请求与退避总预算，可省略
+    ) as api:
+        df = api.daily(ts_code="000001.SZ", trade_date="20261201")
+        print(df.head())
+except zzshare.ApiTimeoutError as exc:
+    print("请求超时：", exc)
+except zzshare.ApiAuthError as exc:
+    print("鉴权失败，请检查Token：", exc)
+except zzshare.ApiRateLimitError as exc:
+    print("已达到请求频率限制：", exc)
+except zzshare.ApiError as exc:
+    print("获取数据失败：", exc)
+```
+
+同一个API实例复用HTTP连接；建议在循环外创建实例，重复调用后使用 `api.close()`，或使用上面的 `with` 自动关闭。自行传入 `session=requests.Session()` 时，SDK不会关闭外部Session，由调用方管理。并发线程建议分别持有API实例。
+
+| 参数 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `timeout` | `10` | 单次连接及读取超时，支持秒数或 `(connect, read)` 元组，须为正数 |
+| `max_retries` | `3` | 首次请求之外的最多重试次数，须为非负整数 |
+| `backoff_factor` | `2` | 指数退避的初始等待秒数，可设为0 |
+| `max_backoff` | `30` | 最大重试等待秒数；若服务器要求的等待更长，直接抛出错误，不提前重试 |
+| `total_timeout` | `None` | 请求及退避的总预算；未设置时不限制总预算 |
+| `retry_statuses` | `(429, 500, 502, 503, 504)` | 可重试的HTTP状态，仅允许429和5xx；传空元组可关闭HTTP状态重试 |
+
+连接错误、连接/读取超时及指定的临时HTTP错误会按配置重试；鉴权失败、参数错误、TLS验证失败、无效JSON和业务错误不重试。支持秒数及HTTP日期格式的 `Retry-After`，不会早于服务器要求的时间重试。
+
+`total_timeout` 限制后续尝试和等待，并在收到响应时检查是否超出预算。底层Requests为阻塞IO，读取超时是无数据到达的等待时间，因此它不是能强制中断所有网络阶段的严格墙钟时限。该预算按每个HTTP调用计算，`stock_basic` 等内部多次请求的方法分别计算。
+
+所有SDK请求异常都继承 `ApiError`：`ApiTimeoutError`、`ApiNetworkError`、`ApiHTTPError`、`ApiAuthError`、`ApiRateLimitError`、`ApiParameterError`、`ApiBusinessError`、`ApiResponseError`。HTTP错误提供 `status_code`，业务错误另提供 `code`；`ApiParameterError` 同时保持对 `ValueError` 的兼容。
+
 **更多示例：**
 
 ```python
