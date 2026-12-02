@@ -169,6 +169,7 @@ basic = api.stock_basic(exchange='SSE', list_status='L', fields='ts_code,symbol,
 <table align="center">
   <tr>
     <th align="center">💬 扫码入群</th>
+    <th align="center">💬 新群二维码</th>
     <th align="center">📈 收益曲线</th>
   </tr>
   <tr>
@@ -176,6 +177,10 @@ basic = api.stock_basic(exchange='SSE', list_status='L', fields='ts_code,symbol,
       <img src="group1205.jpg" alt="自在量化27 微信交流群入群二维码" height="320" /><br />
       自在量化27 交流群<br />
       二维码在 2026 年 12 月 5 日前有效
+    </td>
+    <td align="center" valign="top">
+      <img src="zzshare/group1209.jpg" alt="新微信群入群二维码" height="320" /><br />
+      新交流群
     </td>
     <td align="center" valign="top">
       <img src="收益1127.jpg" alt="2026 年 11 月 27 日收益曲线" height="320" /><br />
