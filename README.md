@@ -126,7 +126,7 @@ except zzshare.ApiError as exc:
 
 ```python
 # 查询全市场股票列表（SS/KSH/SZ/GEM/BJ）
-stock_list = api.stock_basic(exchange='',fields='ts_code,name,exchang')
+stock_list = api.stock_basic(exchange='',fields='ts_code,name,exchange')
 
 
 
@@ -240,7 +240,7 @@ df_all = api.stock_basic(
 - **数据范围**：支持 A 股历史日线行情（2005年至今）及全市场单日快照。
 - **分页限制**：单只股票单次请求最多返回 **1000 条**；获取更多历史数据需配合 `offset` 参数, 分页获取。全市场数据一次最多 **10000 条**,一般传递6000就可以获取全市场当日数据。
 - **日期跨度**：单只股票日线区间的结束日期减开始日期最多为 **1500 个自然日**，超限请按日期分段查询。省略结束日期时按当天计算。API 返回 HTTP 422，SDK 抛出 `ValueError` 子类并说明限制；`limit/offset` 在合法请求区间内分页。
-- **智能截断**：为保护上下文（LLM/终端），返回超过 1000 行数据时会自动进行智能截断。
+- **Agent 输出预算**：MCP 和 CLI 的展示结果受行数及字符预算限制。使用结构化输出时检查 `metadata.output_truncated`。
 
 ```python
 # 获取单只股票的日线数据（指定日期范围）,1000条以内,超过使用分页方式.
@@ -410,10 +410,10 @@ df = api.stk_mins(
     freq='1min'
 )
 
-# 指定时间点查询（从该时间点开始获取）
+# 指定时间点查询（以该时间点为截止时间获取历史记录）
 df = api.stk_mins(
     ts_code='000001',
-    trade_time='20250403 14:30:00',
+    trade_time='2025-04-03 14:30:00',
     freq='1min'
 )
 ```
@@ -437,7 +437,7 @@ df = api.stk_mins(
 
 - `ts_code`：股票代码，格式如 `600871.SH` 或 `000001.SZ`（必填）
 - `freq`：行情频率，支持 `1min`/`5min`/`15min`/`30min`/`60min`，默认 `1min`
-- `trade_time`：交易时间，格式如 `20250403` 或 `20250403 14:30:00`
+- `trade_time`：交易时间，格式如 `20250403` 或 `2025-04-03 14:30:00`
 - `start_time`：开始时间，格式如 `20250403 09:30:00`
 - `end_time`：结束时间，格式如 `20250403 15:00:00`
 
@@ -445,7 +445,7 @@ df = api.stk_mins(
 
 1. **按单日查询**：传入 `trade_time='20250403'`，返回该日全天数据
 2. **按时间区间查询**：传入 `start_time` 和 `end_time`，返回区间内数据
-3. **按时间点查询**：传入 `trade_time='20250403 14:30:00'`，从该时间点开始获取
+3. **按时间点查询**：传入 `trade_time='2025-04-03 14:30:00'`，以该时间点为截止时间获取历史记录
 
 ### 涨停复盘
 
@@ -723,7 +723,7 @@ df_cf = api.finance_cash_flow("2024q4")
 # Advanced Queries (Backtest Core)
 # ============================================================
 
-# Point-in-time: latest published data before trade date D (no look-ahead bias)
+# PIT 按观察日筛选，季频表可纳入观察日当天披露的记录
 df_pit = api.finance_pit(table="indicator", trade_date="2024-06-03")
 
 # Date range: batch pull across a date range (descending)
@@ -740,7 +740,7 @@ df_latest = api.finance_latest(table="valuation")
 
 | Method | Description | Parameters | Use Case |
 | :--- | :--- | :--- | :--- |
-| `finance_pit` | Point-in-time query | `table`, `trade_date`, `codes`, `source` | Backtest core, prevents look-ahead bias |
+| `finance_pit` | Point-in-time query | `table`, `trade_date`, `codes`, `source` | 构建按披露日筛选的历史快照。盘中回测还需核对公告时间，复现历史研究时还需考虑财报重述。 |
 | `finance_range` | Date range query | `table`, `start_date`, `end_date`, `codes`, `source`, `limit` | Panel data construction, batch pulls |
 | `finance_stock` | Single stock history | `table`, `code`, `start_date`, `end_date`, `source`, `limit` | Deep single-stock analysis |
 | `finance_latest` | Latest data snapshot | `table`, `codes`, `source` | Stock screening, real-time snapshot |
@@ -784,7 +784,7 @@ pip install "zzshare[mcp]"
       "command": "zzshare-mcp",
       "args": [],
       "env": {
-        "ZZSHARE_TOKEN": "YOUR_API_TOKEN_HERE" // 您可以在 https://quant.zizizaizai.com 获取
+        "ZZSHARE_TOKEN": "YOUR_API_TOKEN_HERE"
       }
     }
   }
@@ -822,7 +822,33 @@ zzshare-cli --agent market_plate_stocks --plate_type 17 --plate_code 801660 --da
 
 ### 3. Token 防御机制
 
-无需担心金融大表刷屏导致上下文崩溃。`zzshare` 会自动对长表格进行双端截断并转换为 Markdown，确保大模型始终能看到最新的走势和表头信息。
+MCP 和 CLI 的 Agent 模式按行数和字符预算限制输出。若 `metadata.output_truncated=true`，可缩小日期范围或分批查询。CLI 也支持用 `--output` 保存本次接口实际返回的数据。
+
+***
+
+## 数据口径与研究复现
+
+| 查询场景 | 需要核对的内容 |
+| --- | --- |
+| 日线区间 | 单股区间最多跨 1500 个自然日，每次最多返回 1000 条。长历史先按日期分段，再在每段内翻页。以 `ts_code + trade_date` 检查重复和缺口，结合交易日历、上市状态和停牌记录判断原因。 |
+| 分钟线 | 按周期选取查询窗口。即使日期跨度合法，区间查询仍最多返回最近 1000 根。做完整区间统计时按交易时段分批拉取。带时间的 `trade_time` 用作截止点，建议写为 `2025-04-03 14:30:00`。 |
+| 历史板块排名 | Python SDK 的 `market_plate_stocks` 默认附加当前行情。历史研究显式传 `is_real=0`，并用观察日对应的成份股。 |
+| 同花顺成员历史 | 使用返回的 `date` 和 `membership_coverage_start` 判断有效日期。调入日计入，调出日从有效区间排除。 |
+| 财务回测 | 区分报告期 `statDate` 和披露日 `pubDate`。季频 PIT 会纳入观察日当天披露的记录。盘中回测需要公告时间或更保守的截止日。 |
+
+记录请求参数、提取时间、数据源及复权口径。接口成功、返回条数少于上限、结果未触发展示截断，都只能说明本次请求的返回情况。涉及整段统计时，还需要核对实际数据范围及缺口。
+
+```python
+import zzshare
+
+with zzshare.pro_api() as api:
+    stocks = api.market_plate_stocks(
+        plate_type=17, plate_code="801660", date1="20260416", is_real=0, limit=5
+    )
+    print(stocks)
+```
+
+进一步了解财务字段和 PIT 的版本边界，见 [财务基本面指南](FUNDAMENTALS.md)。Agent 的参数发现、错误和输出契约见 [AI Agent 使用指南](AGENT_GUIDE.md) 及 [SKILL.md](SKILL.md)。升级行为见 [更新记录](CHANGELOG.md)。
 
 ***
 

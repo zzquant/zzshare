@@ -7,8 +7,7 @@
 基础SDK/CLI兼容Python 3.8+。MCP依赖的现代Python SDK需Python 3.10+；本次协议检查使用mcp 1.27.0。
 
 ```bash
-pip install -e .
-pip install -e ".[mcp]"
+python -m pip install "zzshare[mcp]"
 zzshare-mcp
 ```
 
@@ -32,20 +31,28 @@ zzshare-cli schema market_plate_stocks
 
 MCP调用`zzshare_tool_schema`，传`tool="ths_board_members"`可查看某个接口。实际查询工具保留`quant_api_<SDK方法名>`命名，同时保留`get_daily_market_data`、`get_minute_market_data`、`get_stock_basic_info`三个旧入口。
 
-Schema提供必填项、默认值、整数/布尔类型、枚举、数值范围、日期说明。参数未知、日期不合法、类型不匹配时会先返回参数错误。全市场日线必须给`trade_date`，单股日线须给`ts_code`。`history=false`必须传布尔值，不要把字符串`"false"`当成布尔值。
+Schema 提供必填项、默认值、类型、枚举和日期说明。MCP 的 `history` 接收 JSON 布尔值，CLI 使用 `--history false` 或 `--history true`。
+
+0.4.19 的 CLI 和 MCP 日线工具会把 `code` 误列为必填。遇到此情况，用 Python 的 `api.daily(ts_code="000001.SZ", trade_date="20261201")` 查询单股，或用 `api.daily(trade_date="20261201")` 查询全市场。季频财务区间的季度值如 `2024q4` 可通过 Python SDK 传入，CLI 和 MCP 使用对应报告期末日期，如 `2024-12-31`。
 
 ## 实际调用
 
 CLI输出使用UTF-8，全局选项放在子命令之前：
 
 ```bash
-zzshare-cli --agent --max-retries 0 --timeout 20 --total-timeout 30 daily --ts_code 000001.SZ --trade_date 20261201
+zzshare-cli --agent --max-retries 0 --timeout 20 --total-timeout 30 stk_mins --ts_code 000001.SZ --trade_time 20261201 --freq 5min
 zzshare-cli --agent market_plate_stocks --plate_type 17 --plate_code 801660 --date1 20260817 --is_real 0 --limit 5
 zzshare-cli --agent ths_board_members --kind concept --code 885284 --date 2026-11-30 --history false
 zzshare-cli --agent --max-output-rows 50 ths_stock_boards --stock_code 600519.SH --kind industry --history true
 ```
 
-CLI的`--format json`保留数据输出，`--agent`返回完整结果信封。退出码：0查询成功，1接口/执行失败，2命令行参数或配置错误。JSON模式的参数错误也会返回可解析JSON；`--help`为普通帮助文本。
+`--agent` 将结构化成功或失败结果写到 stdout，适合程序读取。`--format json` 在成功时只输出 `data`，请求失败时将错误写到 stderr。两种模式下的命令行解析错误输出 JSON。`--help` 输出帮助文本。
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 查询成功。继续检查 `metadata` 的空结果、截断和覆盖信息。 |
+| 1 | 工具执行失败，包括请求错误和部分通过命令行解析后发现的参数错误。 |
+| 2 | 命令行解析或客户端配置失败。 |
 
 Python原生SDK仍保留原始返回类型和异常，只有Agent适配层返回以下信封：
 

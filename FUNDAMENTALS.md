@@ -1,29 +1,36 @@
 # 财务基本面数据 (Fundamentals)
 
-`zzshare` 支持查询五张核心的基本面和财务数据表。数据均转换为标准的 **pandas DataFrame** 结构，方便进行量化分析。
+Python SDK 将财务查询结果转换为 pandas DataFrame。默认数据源为 `source="jq"`。响应省略来源字段，合并不同来源时应在本地保存每批数据的查询来源。
 
----
+| 研究目标 | 方法 | 日期口径 |
+| --- | --- | --- |
+| 查看指定日的全市场估值 | `finance_valuation` | 交易日 `trade_date` |
+| 查看指定报告期的指标或三大表 | `finance_indicator`、`finance_income`、`finance_balance`、`finance_cash_flow` | 报告期 `statDate` |
+| 构建历史观察日的财务因子 | `finance_pit` | 季频表按披露日 `pubDate` 筛选，然后按证券选择最新可用报告期 |
+| 构建面板或查看个股历史 | `finance_range`、`finance_stock` | 日频按交易日，季频按报告期 |
+| 查看最新快照 | `finance_latest` | 日频按源的最新交易日，季频按各证券最新报告期 |
+
+例如，`2024q4` 表示 2024 年年报报告期。直接将该报告期的财务值匹配到 2024 年末行情，可能把次年披露的信息带入回测。
 
 ## 💡 快速入门
 
 ```python
-from zzshare.client import DataApi
+import zzshare
 
-# 初始化
-api = DataApi(token="您的Token")
-
-# 1. 查询日频估值数据
-df_val = api.finance_valuation("2024-12-31")
-print(df_val.head())
-
-# 2. 查询季频财务指标数据
-df_ind = api.finance_indicator("2024q4")  # 支持 '2024q4' 或 '2024-12-31' 格式
-print(df_ind.head())
+with zzshare.pro_api() as api:
+    valuation = api.finance_valuation("2024-12-31")
+    indicators = api.finance_indicator("2024q4")
+    print(valuation.head())
+    print(indicators.head())
 ```
 
 ---
 
 ## 📊 接口、字段与公式详细说明
+
+后续代码示例使用 `api = zzshare.pro_api()` 创建的客户端。
+
+计算前统一计量单位。用元/股的股价乘以万股计的股本，再除以 10,000，得到以亿元计的市值。比例字段按各表所列单位解释。
 
 ### 1. 估值日频表 (`finance_valuation`)
 
@@ -224,14 +231,14 @@ print(df_ind.head())
 
 ## 🔬 高级查询接口（回测核心）
 
-除了上述按表、按日期的基本查询外，`zzshare` 还提供以下 4 种高级查询模式，覆盖量化策略回测的全部核心场景。
+用 PIT 查询构造观察日快照，用区间或单股查询建立按报告期排列的历史面板。
 
 ---
 
 ### 6. Point-in-time 查询 (`finance_pit`)
 
 * **调用方式**：`api.finance_pit(table, trade_date, codes=None, source="jq")`
-* **回测核心**：给定交易日 D，返回每只股票在 D **之前最新已发布**的财务数据，严格防范未来函数（look-ahead bias）。
+* **季频取值规则**：在所选数据源中筛选 `pubDate <= D`，再按股票选择最大的 `statDate`。结果可能包含观察日当天披露的记录。
 
 | 行为 | 说明 |
 | :--- | :--- |
@@ -244,7 +251,11 @@ df = api.finance_pit(table="valuation", trade_date="2024-06-03")
 
 # 指定个股的 PIT 财务指标
 df = api.finance_pit(table="indicator", trade_date="2024-06-03", codes="600519.SH,000001.SZ")
+if not df.empty:
+    print(df[["code", "statDate", "pubDate"]])
 ```
+
+盘中回测应根据公告时间确定该记录何时可用。PIT 只按披露日期判断，缺少时分秒时，可用前一交易日作为保守截止日。当前季频数据按来源、证券及报告期保存，同报告期的更正或重述可能覆盖旧值。需要复现当时已知数据的策略应另外保留提取时间和版本快照。
 
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -258,7 +269,7 @@ df = api.finance_pit(table="indicator", trade_date="2024-06-03", codes="600519.S
 ### 7. 日期区间查询 (`finance_range`)
 
 * **调用方式**：`api.finance_range(table, start_date, end_date, codes=None, source="jq", limit=50000)`
-* **说明**：返回指定日期范围内的财务数据，按日期降序排列。适合构建面板数据（panel data）或批量拉取历史数据。
+* **说明**：按闭区间筛选并降序返回。季频表的区间匹配 `statDate`。达到 `limit` 时，按更小日期区间或证券分批取数，再按证券及日期去重。
 
 ```python
 # 2024 全年的估值数据（降序）
@@ -282,10 +293,10 @@ df = api.finance_range(table="income", start_date="2022q1", end_date="2024q4", c
 ### 8. 单股历史查询 (`finance_stock`)
 
 * **调用方式**：`api.finance_stock(table, code, start_date=None, end_date=None, source="jq", limit=1000)`
-* **说明**：返回指定单只股票的全部财务历史数据，按日期降序排列。适合个股深度分析。
+* **说明**：查询指定证券的财务历史，按日期降序排列，受 `limit` 限制。季频表以报告期筛选。
 
 ```python
-# 茅台的全部资产负债表历史
+# 茅台的资产负债表历史，使用默认条数上限
 df = api.finance_stock(table="balance", code="600519.SH")
 
 # 限制时间范围和条数
