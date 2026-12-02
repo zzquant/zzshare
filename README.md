@@ -179,8 +179,9 @@ basic = api.stock_basic(exchange='SSE', list_status='L', fields='ts_code,symbol,
       二维码在 2026 年 12 月 5 日前有效
     </td>
     <td align="center" valign="top">
-      <img src="zzshare/group1209.jpg" alt="新微信群入群二维码" height="320" /><br />
-      新交流群
+      <img src="zzshare/group1209.jpg" alt="自在量化2702 微信交流群入群二维码" height="320" /><br />
+      自在量化2702 交流群<br />
+      二维码在 2026 年 12 月 9 日前有效
     </td>
     <td align="center" valign="top">
       <img src="收益1127.jpg" alt="2026 年 11 月 27 日收益曲线" height="320" /><br />
