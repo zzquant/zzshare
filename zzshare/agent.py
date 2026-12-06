@@ -71,6 +71,9 @@ def contracts():
                     params[key]["required"]=value.default is inspect.Parameter.empty
                     if value.default is not inspect.Parameter.empty:params[key]["default"]=value.default
         if name=="daily":
+            # The explicit daily method builds its own URL and uses the SDK parameter names.
+            for key in ("code", "date1", "date2"):
+                params.pop(key, None)
             params.update(adj={"type":"string","required":False,"default":"","enum":["","qfq","hfq"]},candle_mode={"type":"integer","required":False,"default":None,"enum":[0,1,2]})
         if name=="market_plate_stocks":
             params["is_real"].update(default=0)

@@ -33,13 +33,17 @@ MCP调用`zzshare_tool_schema`，传`tool="ths_board_members"`可查看某个接
 
 Schema 提供必填项、默认值、类型、枚举和日期说明。MCP 的 `history` 接收 JSON 布尔值，CLI 使用 `--history false` 或 `--history true`。
 
-0.4.19 的 CLI 和 MCP 日线工具会把 `code` 误列为必填。遇到此情况，用 Python 的 `api.daily(ts_code="000001.SZ", trade_date="20261201")` 查询单股，或用 `api.daily(trade_date="20261201")` 查询全市场。季频财务区间的季度值如 `2024q4` 可通过 Python SDK 传入，CLI 和 MCP 使用对应报告期末日期，如 `2024-12-31`。
+从 0.4.20 起，CLI 和 MCP 的 `daily` 使用 `ts_code` 查询单股，只传 `trade_date` 查询全市场。使用 0.4.19 时，可通过 Python SDK 的 `api.daily()` 使用相同参数。
+
+季频财务区间的季度值如 `2024q4` 可通过 Python SDK 传入，CLI 和 MCP 使用对应报告期末日期，如 `2024-12-31`。
 
 ## 实际调用
 
 CLI输出使用UTF-8，全局选项放在子命令之前：
 
 ```bash
+zzshare-cli --agent daily --ts_code 600519.SH --trade_date 20261203
+zzshare-cli --agent daily --trade_date 20261203
 zzshare-cli --agent --max-retries 0 --timeout 20 --total-timeout 30 stk_mins --ts_code 000001.SZ --trade_time 20261201 --freq 5min
 zzshare-cli --agent market_plate_stocks --plate_type 17 --plate_code 801660 --date1 20260817 --is_real 0 --limit 5
 zzshare-cli --agent ths_board_members --kind concept --code 885284 --date 2026-11-30 --history false

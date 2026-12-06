@@ -20,7 +20,7 @@ metadata:
 | 目标 | 方法与用法 |
 | --- | --- |
 | 核对证券和交易日 | 名称有歧义时先用 `stock_basic(name=...)` 确认代码与交易所。用 `trade_days` 核对交易日。 |
-| 历史走势 | 用 `daily` 查询日线，`stk_mins` 查询分钟线。优先传带交易所后缀的代码，如 `600519.SH`。日线可用 `adj="qfq"` 或 `adj="hfq"`，默认不复权。对比或回测时明确并统一口径。 |
+| 历史走势 | 用 `daily` 查询日线，`stk_mins` 查询分钟线。优先传带交易所后缀的 `ts_code`，如 `600519.SH`。从 0.4.20 起可通过 CLI 和 MCP 用 `ts_code` 查单股，或只传 `trade_date` 查全市场。日线可用 `adj="qfq"` 或 `adj="hfq"`，默认不复权。对比或回测时明确并统一口径。 |
 | 实时行情 | 用 `rt_k` 查询当前快照。查历史板块成员排名用 `market_plate_stocks`，显式传 `is_real=0`。开启后可能把当前行情字段附在历史排名上。 |
 | 同花顺行业和概念 | 用 `ths_boards` 查列表，`ths_board_members` 查成员，`ths_stock_boards` 反查个股归属，`ths_boards_coverage` 查同步边界。日期用 `YYYY-MM-DD`；行业层级为 1–3。 |
 | 题材强度与涨停 | 用 `plates_rank` 查板块排名、`updown_distribution` 查市场涨跌分布、`uplimit_stocks` 查全部涨停个股、`uplimit_hot` 查热门板块与梯队、`review_uplimit_reason_open` 查来源归因。关注度排行用 `ths_hot_top`。 |

@@ -114,6 +114,30 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(code,0);self.assertFalse(api.ths_board_members.call_args.kwargs["history"])
         self.assertTrue(json.loads(stream.getvalue())["ok"])
 
+    def test_cli_daily_routes_single_stock_and_market_queries(self):
+        base_args = ["--agent", "daily", "--trade_date", "20261203"]
+        cases = [
+            (["--ts_code", "600519.SH"], 0, "/v3/market/kline/day/600519.SH"),
+            ([], 0, "/v3/market/kline/day"),
+            (["--code", "600519.SH"], 2, None),
+            (["--date1", "20261201"], 2, None),
+            (["--date2", "20261203"], 2, None),
+        ]
+        for args, expected_status, path in cases:
+            with self.subTest(args=args), contextlib.redirect_stdout(io.StringIO()) as stream:
+                with patch.object(DataApi, "_request_with_retry") as request:
+                    with patch.object(DataApi, "_decode_response", return_value=[]):
+                        status = main(base_args + args)
+                result = json.loads(stream.getvalue())
+                self.assertEqual(status, expected_status, result)
+                if path is None:
+                    request.assert_not_called()
+                    self.assertEqual(result["error"]["error_type"], "ApiParameterError")
+                else:
+                    request.assert_called_once()
+                    self.assertTrue(request.call_args.args[0].endswith(path))
+                    self.assertTrue(result["ok"])
+
 
 class MCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_actual_tools_list_has_concrete_parameters_and_readonly_annotations(self):
@@ -147,6 +171,27 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             result=await mcp.call_tool("quant_api_ths_boards",{"output_max_rows":2})
         self.assertFalse(result.isError);self.assertEqual(len(result.structuredContent["data"]),2)
         self.assertTrue(result.structuredContent["metadata"]["output_truncated"])
+
+    async def test_daily_tools_advertise_and_accept_sdk_parameters(self):
+        from zzshare.mcp import mcp
+
+        tools = {tool.name: tool for tool in await mcp.list_tools()}
+        args = {"ts_code": "600519.SH", "trade_date": "20261203"}
+        for name in ("quant_api_daily", "get_daily_market_data"):
+            with self.subTest(name=name):
+                input_schema = tools[name].inputSchema
+                self.assertFalse(input_schema.get("required"))
+                properties = {"ts_code", "trade_date", "start_date", "end_date", "offset",
+                              "limit", "fields", "adj", "candle_mode"}
+                self.assertEqual(set(schema("daily")["properties"]), properties)
+                self.assertEqual(set(input_schema["properties"]),
+                                 properties | {"output_max_rows", "output_max_chars"})
+                api = AgentTests().api()
+                api.daily.return_value = [{"ts_code": args["ts_code"]}]
+                with patch("zzshare.agent.DataApi", return_value=api):
+                    result = await mcp.call_tool(name, args)
+                self.assertFalse(result.isError)
+                api.daily.assert_called_once_with(**args, adj="")
 
 
 if __name__=="__main__":unittest.main()

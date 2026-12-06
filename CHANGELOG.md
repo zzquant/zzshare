@@ -1,5 +1,9 @@
 # 更新记录
 
+## 0.4.20（2026-12-06）
+
+- 修复 CLI 和 MCP 日线工具将旧参数 `code` 误列为必填的问题。单股查询使用 `ts_code`，全市场查询只传 `trade_date`。工具拒绝旧参数 `code`、`date1` 和 `date2`。见 [Issue #11](https://github.com/zzquant/zzshare/issues/11)。
+
 ## 0.4.19（2026-12-02）
 
 ### 升级须知
