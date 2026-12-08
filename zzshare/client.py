@@ -548,24 +548,55 @@ class DataApi(BaseDataApi):
         }
         return mapping.get(exchange.upper())
 
+    @staticmethod
+    def _unpack_compact_records(payload: Any) -> List[Dict[str, Any]]:
+        """兼容解析 format=compact（columns + rows）与旧版 list（对象数组）。"""
+        if isinstance(payload, list):
+            return [item for item in payload if isinstance(item, dict)]
+        if isinstance(payload, dict):
+            if (
+                payload.get("format") == "compact"
+                and isinstance(payload.get("columns"), list)
+                and isinstance(payload.get("rows"), list)
+            ):
+                cols = payload["columns"]
+                return [
+                    dict(zip(cols, row))
+                    for row in payload["rows"]
+                    if isinstance(row, (list, tuple))
+                ]
+            list_data = payload.get("list")
+            if isinstance(list_data, list):
+                return [item for item in list_data if isinstance(item, dict)]
+        return []
+
     def rt_k(self, ts_code: str = '', **kwargs: Any):
         """
         获取实时日线快照数据
         :param ts_code: 股票代码（支持多个用逗号隔开，或使用 3*.SZ 这样的通配符）
         :param fields: 当设为 'all' 时，返回扩展的高级量化字段。
         """
-        params = {}
+        params: Dict[str, Any] = {}
         if ts_code:
             params["ts_code"] = ts_code
+        params["format"] = kwargs.get("format") or "compact"
 
         url = f"{self.http_url}/v3/market/kline/realtime"
         response = self._request_with_retry(url, params=params)
         try:
             payload = self._decode_response(response)
-            data = payload.get("list", []) if isinstance(payload, dict) else payload
+            if (
+                isinstance(payload, dict)
+                and payload.get("format") == "compact"
+                and isinstance(payload.get("columns"), list)
+                and isinstance(payload.get("rows"), list)
+            ):
+                df = pd.DataFrame(payload["rows"], columns=payload["columns"])
+            else:
+                data = payload.get("list", []) if isinstance(payload, dict) else payload
+                df = pd.DataFrame(data)
         finally:
             response.close()
-        df = pd.DataFrame(data)
 
         base_cols = ['ts_code', 'name', 'pre_close', 'high', 'open', 'low', 'close', 'vol', 'amount', 'num', 'ask_price1', 'ask_volume1', 'bid_price1', 'bid_volume1']
         if df.empty:
@@ -644,6 +675,7 @@ class DataApi(BaseDataApi):
                 params["offset"] = offset
 
         params.update(kwargs)
+        params.setdefault("format", "compact")
         data: Optional[Union[Dict[str, Any], List[Any]]] = None
         res = self._request_with_retry(url, params=params)
         try:
@@ -651,15 +683,8 @@ class DataApi(BaseDataApi):
         finally:
             res.close()
 
-        records: List[Dict[str, Any]] = []
-        data_ts_code: Optional[str] = None
-        if isinstance(data, list):
-            records = [item for item in data if isinstance(item, dict)]
-        elif isinstance(data, dict):
-            data_ts_code = data.get("ts_code")
-            list_data = data.get("list")
-            if isinstance(list_data, list):
-                records = [item for item in list_data if isinstance(item, dict)]
+        data_ts_code: Optional[str] = data.get("ts_code") if isinstance(data, dict) else None
+        records: List[Dict[str, Any]] = self._unpack_compact_records(data)
 
         if records:
             normalized_rows: List[Dict[str, Any]] = []
@@ -816,6 +841,7 @@ class DataApi(BaseDataApi):
             params["count"] = count
 
         params.update(kwargs)
+        params.setdefault("format", "compact")
         url = f"{self.http_url}/v3/market/kline/minute/{use_ts_code}"
 
         data: Optional[Union[Dict[str, Any], List[Any]]] = None
@@ -825,13 +851,7 @@ class DataApi(BaseDataApi):
         finally:
             res.close()
 
-        records: List[Dict[str, Any]] = []
-        if isinstance(data, list):
-            records = [item for item in data if isinstance(item, dict)]
-        elif isinstance(data, dict):
-            list_data = data.get("list")
-            if isinstance(list_data, list):
-                records = [item for item in list_data if isinstance(item, dict)]
+        records: List[Dict[str, Any]] = self._unpack_compact_records(data)
 
         if records:
             normalized_rows: List[Dict[str, Any]] = []
