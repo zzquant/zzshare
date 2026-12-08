@@ -61,6 +61,13 @@ def plate_kline_to_df(data):
 def finance_data_to_df(data):
     if not data:
         return pd.DataFrame()
+    if (
+        isinstance(data, dict)
+        and data.get("format") == "compact"
+        and isinstance(data.get("columns"), list)
+        and isinstance(data.get("rows"), list)
+    ):
+        return pd.DataFrame(data["rows"], columns=data["columns"])
     return pd.DataFrame(data)
 
 

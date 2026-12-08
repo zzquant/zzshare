@@ -472,6 +472,10 @@ class DataApi(BaseDataApi):
                             value = kwargs.pop(param)
                             path = path.replace(placeholder, str(value))
 
+                    # 财务类接口默认启用 format=compact 列式传输，节省带宽（老版本后端会自动忽略该参数）
+                    if method_name.startswith("finance_") and "format" not in kwargs:
+                        kwargs["format"] = "compact"
+
                     # 剩下的 kwargs 作为 query 参数
                     data = self._query(path.lstrip('/'), params=kwargs)
 
