@@ -1,7 +1,8 @@
+import re
 from typing import Any, Optional, Dict, Callable, List, Union
 import pandas as pd
 
-from zzshare.core import ApiParameterError, BaseDataApi
+from zzshare.core import ApiBusinessError, ApiParameterError, BaseDataApi
 from zzshare.utils import kline_data_to_df, plate_kline_to_df, finance_data_to_df, trend_data_to_df
 from zzshare.logger import logger
 
@@ -173,7 +174,7 @@ class DataApi(BaseDataApi):
             "v3/open/stock/info",
             ["stock_id", "info_type"],
             None,
-            "获取股票的基础信息扩展字段"
+            "按类型查询个股信息：1 为同花顺行业和概念，12 为开盘啦板块"
         ),
         # 龙虎榜数据
         "lhb_list": (
@@ -435,7 +436,7 @@ class DataApi(BaseDataApi):
     def _register_shortcuts(self):
         """根据 SHORTCUTS 表动态生成方法"""
         for name, entry in self.SHORTCUTS.items():
-            if name in ["daily", "plates_rank", "plates_rank_days", "plates_rank_days_new", "trend_minute"]:
+            if name in ["daily", "plates_rank", "plates_rank_days", "plates_rank_days_new", "stock_info", "trend_minute"]:
                 continue
             
             # 支持旧的三元组或新的四元组
@@ -538,6 +539,26 @@ class DataApi(BaseDataApi):
         if code.startswith(("8", "4", "2", "9")):
             return "BSE"
         return ""
+
+    def stock_info(self, stock_id: str, info_type: int, **kwargs: Any) -> Any:
+        """Query the latest THS classifications for type 1, or legacy data for other types."""
+        if str(info_type).strip() == "1":
+            stock_code = self._to_tushare_ts_code(stock_id)
+            if not re.fullmatch(r"[0-9]{6}\.(?:SH|SZ|BJ)", stock_code):
+                raise ApiParameterError("stock_id 须为六位股票代码，可带 .SH、.SZ 或 .BJ 后缀")
+            return {
+                kind: self.ths_stock_boards(stock_code=stock_code, kind=kind)
+                for kind in ("industry", "concept")
+            }
+
+        params = {"stock_id": stock_id, "info_type": info_type, **kwargs}
+        data = self._query(self.SHORTCUTS["stock_info"][0], params=params)
+        if isinstance(data, dict):
+            code = data.get("errcode")
+            if code not in (None, 0, "0"):
+                detail = str(data.get("errmsg") or f"错误码 {code}")[:500]
+                raise ApiBusinessError(f"stock_info 上游返回错误：{detail}", status_code=200, code=code)
+        return data
 
     @staticmethod
     def _to_backend_exchange(exchange: Optional[str]) -> Optional[str]:

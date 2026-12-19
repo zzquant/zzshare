@@ -70,6 +70,41 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code,50000)
         self.assertIn("source unavailable",str(ctx.exception))
 
+    def test_stock_info_surfaces_nested_provider_errors(self):
+        payload = {"errcode": 1020, "errmsg": "参数出错"}
+        api, session = self.client([response(payload={"code": 20000, "data": payload})])
+        with self.assertRaises(ApiBusinessError) as ctx:
+            api.stock_info(stock_id="600519", info_type=2)
+        self.assertEqual(ctx.exception.code, 1020)
+        self.assertIn("参数出错", str(ctx.exception))
+        session.get.assert_called_once()
+
+    def test_stock_info_type_one_returns_both_ths_classifications(self):
+        industry = {"date": "2026-12-18", "items": [{"name": "白酒"}], "coverage": {}}
+        concept = {"date": "2026-12-18", "items": [], "coverage": {}}
+        api, session = self.client([
+            response(payload={"code": 20000, "data": item}) for item in (industry, concept)
+        ])
+        self.assertEqual(api.stock_info("600519", 1), {"industry": industry, "concept": concept})
+        self.assertEqual(session.get.call_count, 2)
+        for request, kind in zip(session.get.call_args_list, ("industry", "concept")):
+            self.assertTrue(request.args[0].endswith("/v3/market/ths/stocks/600519.SH/boards"))
+            self.assertEqual(request.kwargs["params"], {"kind": kind})
+
+    def test_stock_info_type_one_rejects_malformed_stock_id_before_request(self):
+        api, session = self.client([])
+        with self.assertRaises(ApiParameterError):
+            api.stock_info("../stocks", 1)
+        session.get.assert_not_called()
+
+    def test_stock_info_preserves_successful_board_payload_including_list_jx(self):
+        payload = {"errcode": "0", "List": [], "ListJX": [["示例板块"]]}
+        api, session = self.client([response(payload={"code": 20000, "data": payload})])
+        self.assertEqual(api.stock_info("600519.SH", 12), payload)
+        call = session.get.call_args
+        self.assertTrue(call.args[0].endswith("/v3/open/stock/info"))
+        self.assertEqual(call.kwargs["params"], {"stock_id": "600519.SH", "info_type": 12})
+
     def test_invalid_json_and_envelope(self):
         for res in [response(raw=b"<html>error</html>"),response(payload={"foo":[]}),response(payload={"code":200})]:
             api, _ = self.client([res])

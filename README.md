@@ -155,7 +155,7 @@ basic = api.stock_basic(exchange='SSE', list_status='L', fields='ts_code,symbol,
 | 分类 | 核心接口 | 功能描述 |
 | :--- | :--- | :--- |
 | **基础行情** | `daily`, `stk_mins`, `rt_k` | 历史日K、分钟K、实时快照（支持复权） |
-| **基础数据** | `stock_basic`, `trade_days`, `stock_info` | 股票列表、交易日历、个股基础资料 |
+| **基础数据** | `stock_basic`, `trade_days`, `stock_info` | 股票列表、交易日历、个股板块等扩展信息 |
 | **涨停复盘** | `uplimit_hot`, `uplimit_stocks`, `stock_uplimit_reason` | 涨停梯队、热门板块、个股涨停原因 |
 | **龙虎榜单** | `lhb_list`, `lhb_detail`, `lhb_stock_history` | 龙虎榜列表、个股详情、席位交易历史 |
 | **情绪热度** | `market_sentiment`, `sentiment_trend`, `ths_hot_top` | 市场情绪指标、情绪趋势、同花顺热度 |
@@ -621,8 +621,21 @@ trend = api.sentiment_trend(model=1, date1='20250205')
 | :----------------------------- | :--- | :------------------------------- |
 | `stock_uplimit_reason`         | 涨停原因 | `stock_code`, `date`             |
 | `stock_uplimit_reason_history` | 涨停历史 | `stock_code`, `page`, `pageSize` |
-| `stock_info`                   | 个股信息 | `stock_id`, `info_type`          |
+| `stock_info`                   | `info_type=1` 查同花顺行业及概念，`info_type=12` 查开盘啦板块 | `stock_id`, `info_type` |
 | `stock_moneyflow`              | 资金流向 | `stock_id`, `m_type`             |
+
+```python
+classification = api.stock_info(stock_id="600519.SH", info_type=1)
+industries = classification["industry"]["items"]
+concepts = classification["concept"]["items"]
+
+result = api.stock_info(stock_id="600519.SH", info_type=12)
+boards = result.get("ListJX") or result.get("List") or []
+```
+
+`info_type=1` 返回最近完整同步快照的同花顺分类。`industry` 和 `concept` 各自包含 `date`、`items` 和 `coverage`。查询指定日期或历史调入调出记录请用 `ths_stock_boards()`。
+
+`info_type=12` 保留开盘啦响应结构，`List` 为空时也可能在 `ListJX` 中有数据。上游返回非零错误码时，SDK 抛出 `ApiBusinessError`，原始错误码保存在异常的 `code` 中。
 
 ### 龙虎榜
 

@@ -1,5 +1,9 @@
 # 更新记录
 
+## 0.4.23（2026-12-19）
+
+- `stock_info(info_type=1)` 返回同花顺行业和概念分类及各自的快照日期和覆盖信息。`info_type=12` 继续查询开盘啦板块，并在文档中补充 `ListJX` 示例。其他类型收到上游非零错误码时抛出 `ApiBusinessError` 并保留错误码。见 [Issue #1](https://github.com/zzquant/zzshare/issues/1)。
+
 ## 0.4.22（2026-12-19）
 
 - 新增 `user_points()` 和 `sdk_entitlements()`。使用 SDK Key 查询当前账户积分、有效订阅、当日用量和剩余额度，Python、CLI 和 MCP 均可调用。见 [Issue #12](https://github.com/zzquant/zzshare/issues/12)。
