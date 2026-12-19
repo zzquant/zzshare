@@ -33,6 +33,23 @@ class TransportTests(unittest.TestCase):
         session.close.assert_not_called()
         with self.assertRaises(ApiNetworkError): api.query("three")
 
+    def test_account_queries_send_sdk_key_and_no_query_parameters(self):
+        payload = {"points": 100}
+        api, session = self.client(
+            [response(payload={"code": 20000, "data": payload}) for _ in range(2)],
+            token="test-sdk-key",
+        )
+        for method, path in [
+            (api.user_points, "/v3/user/points"),
+            (api.sdk_entitlements, "/v3/user/sdk-entitlements"),
+        ]:
+            with self.subTest(path=path):
+                self.assertEqual(method(), payload)
+                call = session.get.call_args
+                self.assertTrue(call.args[0].endswith(path))
+                self.assertEqual(call.kwargs["headers"]["sdk-key"], "test-sdk-key")
+                self.assertFalse(call.kwargs.get("params"))
+
     def test_owned_session_closed_once(self):
         with patch("zzshare.core.requests.Session") as factory:
             api = zzshare.pro_api()

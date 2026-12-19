@@ -775,9 +775,23 @@ pip install "zzshare[mcp]"
 
 ***
 
+### 查询 SDK 权益、用量和剩余额度
+
+配置 `ZZSHARE_TOKEN` 后，可使用同一个 SDK Key 查询当前账户。以下方法需要服务端支持对应接口。
+
+```python
+import zzshare
+
+with zzshare.pro_api() as api:
+    points = api.user_points()
+    entitlements = api.sdk_entitlements()
+```
+
+`user_points()` 返回积分和接口限额表。`sdk_entitlements()` 同时返回有效订阅、当日用量和按限频项列出的剩余额度。窗口的 `remaining` 是查询时的快照，普通分钟额度由同源 IP 共享。无日/月配额时对应字段为 `null`。
+
 ### AI Agent / MCP 支持
 
-MCP与CLI共用68个接口的参数契约，提供必填项、类型、枚举及日期说明。Agent结果使用 `ok/data/metadata/error`，MCP失败同时标记 `isError`；默认关闭自动重试，披露请求次数、覆盖范围和输出截断状态。
+MCP与CLI共用接口参数契约，提供必填项、类型、枚举及日期说明。Agent结果使用 `ok/data/metadata/error`，MCP失败同时标记 `isError`；默认关闭自动重试，披露请求次数、覆盖范围和输出截断状态。
 
 ```bash
 zzshare-cli schema ths_board_members

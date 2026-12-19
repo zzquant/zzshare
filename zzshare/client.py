@@ -11,6 +11,12 @@ class DataApi(BaseDataApi):
         super().__init__(token, timeout, http_url, **transport_options)
 
     SHORTCUTS = {
+        "user_points": (
+            "v3/user/points", [], None, "通过 SDK Key 查询当前账户积分与接口限额表"
+        ),
+        "sdk_entitlements": (
+            "v3/user/sdk-entitlements", [], None, "通过 SDK Key 查询当前账户权益、用量与剩余额度"
+        ),
         "pct_tier": (
             "v3/market/pct-tier",
             ["date1", "days"],
