@@ -238,6 +238,23 @@ class DataApi:
     def ths_board_members(self, kind: str, code: str, date: Optional[str] = None, history: bool = False) -> Any: ...
     def ths_stock_boards(self, stock_code: str, kind: str = "concept", date: Optional[str] = None, history: bool = False) -> Any: ...
     def ths_boards_coverage(self) -> Any: ...
+    def ths_concept_kline(
+        self,
+        b_code: str,
+        date1: Optional[str] = None,
+        date2: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> DataFrame: ...
+
+    # 指数列表与日线
+    def index_list(self, exchange: Optional[str] = None) -> List[Dict[str, Any]]: ...
+    def index_daily(
+        self,
+        ts_code: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> DataFrame: ...
 
     # 板块数据
     def plates_list(self, plate_type: int) -> Any: ...

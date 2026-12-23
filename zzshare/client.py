@@ -100,6 +100,24 @@ class DataApi(BaseDataApi):
             plate_kline_to_df,
             "获取指定板块的日线行情数据（例如同花顺全A 883957，主要用来查看全市场成交量）"
         ),
+        "index_list": (
+            "v3/market/kline/index/list",
+            ["exchange"],
+            None,
+            "查询支持日线行情的指数代码列表（支持按 exchange=SH/SZ 筛选，返回代码、交易所与日期覆盖范围）"
+        ),
+        "index_daily": (
+            "v3/market/kline/index/{ts_code}",
+            ["ts_code", "start_date", "end_date", "limit"],
+            plate_kline_to_df,
+            "获取指定指数的日线行情数据（如 000001.SH、399006.SZ；支持 start_date/end_date 与 limit）"
+        ),
+        "ths_concept_kline": (
+            "v3/market/kline/ths-concept/{b_code}",
+            ["b_code", "date1", "date2", "limit"],
+            plate_kline_to_df,
+            "获取同花顺概念板块的未复权日线行情数据（传 6 位概念代码或带 .TI 后缀，如 885311）"
+        ),
         # Base Data
         "trade_days": (
             "v3/market/trade/days",
@@ -436,7 +454,7 @@ class DataApi(BaseDataApi):
     def _register_shortcuts(self):
         """根据 SHORTCUTS 表动态生成方法"""
         for name, entry in self.SHORTCUTS.items():
-            if name in ["daily", "plates_rank", "plates_rank_days", "plates_rank_days_new", "stock_info", "trend_minute"]:
+            if name in ["daily", "index_daily", "ths_concept_kline", "plates_rank", "plates_rank_days", "plates_rank_days_new", "stock_info", "trend_minute"]:
                 continue
             
             # 支持旧的三元组或新的四元组
@@ -925,6 +943,69 @@ class DataApi(BaseDataApi):
         df = df.reindex(columns=ordered_columns)
         df = df.sort_values(by="trade_time", ascending=False).reset_index(drop=True)
         return df
+
+    @staticmethod
+    def _normalize_iso_date(value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        text = str(value).strip()
+        if not text:
+            return None
+        if re.fullmatch(r"[0-9]{8}", text):
+            return f"{text[:4]}-{text[4:6]}-{text[6:8]}"
+        return text
+
+    def index_daily(
+        self,
+        ts_code: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        limit: Optional[int] = None,
+        **kwargs: Any,
+    ) -> pd.DataFrame:
+        """获取指定指数的日线行情数据（如 000001.SH、399006.SZ）。"""
+        code = (ts_code or "").strip().upper()
+        if not re.fullmatch(r"[0-9]{6}\.(?:SH|SZ)", code):
+            raise ApiParameterError("ts_code 须为 6 位指数代码加 .SH 或 .SZ 后缀（如 000001.SH、399006.SZ）")
+        params: Dict[str, Any] = {}
+        d1 = self._normalize_iso_date(start_date or kwargs.pop("date1", None))
+        d2 = self._normalize_iso_date(end_date or kwargs.pop("date2", None))
+        if d1:
+            params["date1"] = d1
+        if d2:
+            params["date2"] = d2
+        if limit is not None:
+            params["limit"] = limit
+        params.update(kwargs)
+        data = self._query(f"v3/market/kline/index/{code}", params=params)
+        return plate_kline_to_df(data)
+
+    def ths_concept_kline(
+        self,
+        b_code: str,
+        date1: Optional[str] = None,
+        date2: Optional[str] = None,
+        limit: Optional[int] = None,
+        **kwargs: Any,
+    ) -> pd.DataFrame:
+        """获取同花顺概念板块的未复权日线行情数据（支持 6 位代码或带 .TI 后缀）。"""
+        code = (b_code or "").strip().upper()
+        if code.endswith(".TI"):
+            code = code[:-3]
+        if not re.fullmatch(r"[0-9]{6}", code):
+            raise ApiParameterError("b_code 须为 6 位同花顺概念代码（如 885311 或 885311.TI）")
+        params: Dict[str, Any] = {}
+        d1 = self._normalize_iso_date(date1 or kwargs.pop("start_date", None))
+        d2 = self._normalize_iso_date(date2 or kwargs.pop("end_date", None))
+        if d1:
+            params["date1"] = d1
+        if d2:
+            params["date2"] = d2
+        if limit is not None:
+            params["limit"] = limit
+        params.update(kwargs)
+        data = self._query(f"v3/market/kline/ths-concept/{code}", params=params)
+        return plate_kline_to_df(data)
 
     def trend_minute(
         self,

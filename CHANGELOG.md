@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.4.24（2026-12-23）
+
+- 新增 `index_list()` 查询支持日线行情的常规指数代码列表（含交易所与日期覆盖范围，支持按 `exchange` 筛选）。
+- 新增 `index_daily()` 查询指定指数的日线行情数据（如 `000001.SH`、`399006.SZ`），返回 DataFrame。
+- 新增 `ths_concept_kline()` 查询同花顺概念板块的未复权日线行情数据（支持 6 位概念代码或 `.TI` 后缀），返回 DataFrame。
+
 ## 0.4.23（2026-12-19）
 
 - `stock_info(info_type=1)` 返回同花顺行业和概念分类及各自的快照日期和覆盖信息。`info_type=12` 继续查询开盘啦板块，并在文档中补充 `ListJX` 示例。其他类型收到上游非零错误码时抛出 `ApiBusinessError` 并保留错误码。见 [Issue #1](https://github.com/zzquant/zzshare/issues/1)。

@@ -105,6 +105,58 @@ class TransportTests(unittest.TestCase):
         self.assertTrue(call.args[0].endswith("/v3/open/stock/info"))
         self.assertEqual(call.kwargs["params"], {"stock_id": "600519.SH", "info_type": 12})
 
+    def test_index_list_queries_endpoint_with_optional_exchange(self):
+        payload = [{"ts_code": "000001.SH", "exchange": "SSE", "start_date": "2005-01-03", "end_date": "2026-12-23", "bars": 5000}]
+        api, session = self.client([response(payload={"code": 200, "data": payload})])
+        self.assertEqual(api.index_list(exchange="SH"), payload)
+        call = session.get.call_args
+        self.assertTrue(call.args[0].endswith("/v3/market/kline/index/list"))
+        self.assertEqual(call.kwargs["params"], {"exchange": "SH"})
+
+    def test_index_daily_normalizes_dates_and_returns_dataframe(self):
+        rows = [{
+            "ts_code": "000001.SH", "trade_date": "2026-12-22",
+            "open": 3300.0, "high": 3320.0, "low": 3290.0, "close": 3315.5,
+            "prev_close": 3301.0, "volume": 100000.0, "turnover": 2000000.0, "quote_rate": 0.44,
+        }]
+        api, session = self.client([response(payload={"code": 200, "data": rows})])
+        df = api.index_daily("000001.sh", start_date="20261201", end_date="20261223", limit=50)
+        call = session.get.call_args
+        self.assertTrue(call.args[0].endswith("/v3/market/kline/index/000001.SH"))
+        self.assertEqual(call.kwargs["params"], {"date1": "2026-12-01", "date2": "2026-12-23", "limit": 50})
+        self.assertEqual(list(df["trade_date"]), ["20261222"])
+        self.assertEqual(df.iloc[0]["close"], 3315.5)
+
+    def test_index_daily_rejects_invalid_code_before_request(self):
+        api, session = self.client([])
+        for bad in ("000001", "885311.TI", "../000001.SH"):
+            with self.subTest(code=bad):
+                with self.assertRaises(ApiParameterError):
+                    api.index_daily(bad)
+        session.get.assert_not_called()
+
+    def test_ths_concept_kline_strips_ti_suffix_and_normalizes_dates(self):
+        rows = [{
+            "trade_date": "2026-12-22",
+            "open": 1000.0, "high": 1020.0, "low": 995.0, "close": 1015.0,
+            "prev_close": 1001.0, "volume": 50000.0, "turnover": 900000.0, "quote_rate": 1.4,
+        }]
+        api, session = self.client([response(payload={"code": 200, "data": rows})])
+        df = api.ths_concept_kline("885311.TI", date1="20261201", date2="2026-12-23", limit=100)
+        call = session.get.call_args
+        self.assertTrue(call.args[0].endswith("/v3/market/kline/ths-concept/885311"))
+        self.assertEqual(call.kwargs["params"], {"date1": "2026-12-01", "date2": "2026-12-23", "limit": 100})
+        self.assertEqual(list(df["trade_date"]), ["20261222"])
+        self.assertEqual(df.iloc[0]["close"], 1015.0)
+
+    def test_ths_concept_kline_rejects_invalid_code_before_request(self):
+        api, session = self.client([])
+        for bad in ("88531", "000001.SH", "../885311"):
+            with self.subTest(code=bad):
+                with self.assertRaises(ApiParameterError):
+                    api.ths_concept_kline(bad)
+        session.get.assert_not_called()
+
     def test_invalid_json_and_envelope(self):
         for res in [response(raw=b"<html>error</html>"),response(payload={"foo":[]}),response(payload={"code":200})]:
             api, _ = self.client([res])

@@ -517,6 +517,15 @@ stock_boards = api.ths_stock_boards(
 
 # 查看已同步日期范围、实际源成员数据起点及区间规则
 coverage = api.ths_boards_coverage()
+
+# 查询同花顺概念板块未复权日K线（支持 6 位代码或带 .TI 后缀）
+concept_kline = api.ths_concept_kline(b_code="885311", date1="2026-01-01", date2="2026-12-23")
+
+# 查询支持日K线的常规指数列表（可按 exchange='SH' 或 'SZ' 筛选）
+indices = api.index_list(exchange="SH")
+
+# 查询指定指数日K线（如上证指数 000001.SH、创业板指 399006.SZ）
+idx_df = api.index_daily(ts_code="000001.SH", start_date="20260101", end_date="20261223")
 ```
 
 列表及成员接口返回字典，包含 `date`、`items`、`coverage`；覆盖范围接口直接返回覆盖信息字典。日期使用 `YYYY-MM-DD`，指定日期须为已完整同步的交易日。
@@ -598,7 +607,6 @@ trend = api.sentiment_trend(model=1, date1='20250205')
 | `ths_board_members` | 同花顺板块成份股及调入调出历史 | `kind`, `code`, `date`, `history` |
 | `ths_stock_boards` | 个股同花顺行业、概念归属 | `stock_code`, `kind`, `date`, `history` |
 | `ths_boards_coverage` | 同花顺板块同步覆盖范围 | 无 |
-| `ths_hot_top`   | 同花顺热度排行 | `date1`, `top_n` |
 
 ### K线数据
 
@@ -607,6 +615,9 @@ trend = api.sentiment_trend(model=1, date1='20250205')
 | `daily`   | 日线行情（tushare 兼容）   | `ts_code`, `trade_date`, `start_date`, `end_date`, `offset`, `limit`, `fields`, `adj`                          | DataFrame |
 | `stk_mins` | 分钟K线（tushare 兼容） | `ts_code`, `freq`, `trade_time`, `start_time`, `end_time`                                                | DataFrame |
 | `plate_kline` | 指定板块日线行情(如同花顺全A) | `b_code`, `date1`, `date2`                                                | DataFrame |
+| `index_list` | 支持日线查询的指数列表 | `exchange`                                                                | List[Dict] |
+| `index_daily` | 指定指数日线行情(如 `000001.SH`) | `ts_code`, `start_date`, `end_date`, `limit`                              | DataFrame |
+| `ths_concept_kline` | 同花顺概念未复权日线行情 | `b_code`, `date1`, `date2`, `limit`                                       | DataFrame |
 
 ### 热度数据
 
