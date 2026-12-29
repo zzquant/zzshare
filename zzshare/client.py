@@ -10,6 +10,7 @@ from zzshare.logger import logger
 class DataApi(BaseDataApi):
     def __init__(self, token: str = '', timeout=10, http_url: str = 'https://api.zizizaizai.com', **transport_options):
         super().__init__(token, timeout, http_url, **transport_options)
+        self._rt_k_etag_cache: Dict[str, tuple] = {}
 
     SHORTCUTS = {
         "user_points": (
@@ -623,16 +624,36 @@ class DataApi(BaseDataApi):
         """
         获取实时日线快照数据
         :param ts_code: 股票代码（支持多个用逗号隔开，或使用 3*.SZ 这样的通配符）
-        :param fields: 当设为 'all' 时，返回扩展的高级量化字段。
+        :param fields: 字段裁剪模式：默认按需仅请求 14 个基础字段；传 'all' 返回全量 28 字段（含五档盘口）；
+                       也支持 'basic'/'lite' 或逗号分隔自定义字段名。
         """
+        base_cols = [
+            'ts_code', 'name', 'pre_close', 'high', 'open', 'low', 'close',
+            'vol', 'amount', 'num', 'ask_price1', 'ask_volume1', 'bid_price1', 'bid_volume1'
+        ]
+        fields_raw = kwargs.get("fields", "")
+        fields_str = fields_raw.strip() if isinstance(fields_raw, str) else ""
+
         params: Dict[str, Any] = {}
         if ts_code:
             params["ts_code"] = ts_code
         params["format"] = kwargs.get("format") or "compact"
+        if fields_str:
+            params["fields"] = fields_str
+        else:
+            params["fields"] = ",".join(base_cols)
+
+        cache_key = f"{params.get('ts_code', '')}|{params['format']}|{params['fields']}"
+        cached_entry = self._rt_k_etag_cache.get(cache_key)
+        extra_headers = {"If-None-Match": cached_entry[0]} if cached_entry else None
 
         url = f"{self.http_url}/v3/market/kline/realtime"
-        response = self._request_with_retry(url, params=params)
+        response = self._request_with_retry(url, params=params, headers=extra_headers)
+        etag = None
         try:
+            if response.status_code == 304 and cached_entry is not None:
+                return cached_entry[1].copy()
+            etag = response.headers.get("ETag")
             payload = self._decode_response(response)
             if (
                 isinstance(payload, dict)
@@ -647,7 +668,6 @@ class DataApi(BaseDataApi):
         finally:
             response.close()
 
-        base_cols = ['ts_code', 'name', 'pre_close', 'high', 'open', 'low', 'close', 'vol', 'amount', 'num', 'ask_price1', 'ask_volume1', 'bid_price1', 'bid_volume1']
         if df.empty:
             return pd.DataFrame(columns=base_cols)
 
@@ -662,13 +682,23 @@ class DataApi(BaseDataApi):
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors='coerce')
 
-        fields = kwargs.get("fields", "")
-        if fields == "all":
-            # 扩展模式
-            return df
+        lower_fields = fields_str.lower()
+        if lower_fields in ("all", "basic", "lite"):
+            result_df = df
+        elif fields_str:
+            req_cols = [c.strip() for c in fields_str.split(",") if c.strip() and c.strip() in df.columns]
+            result_df = df[req_cols] if req_cols else df
         else:
-            # 强兼容模式
-            return df[base_cols]
+            keep_cols = [c for c in base_cols if c in df.columns]
+            result_df = df[keep_cols] if keep_cols else df
+
+        if etag:
+            if len(self._rt_k_etag_cache) >= 16 and cache_key not in self._rt_k_etag_cache:
+                oldest_key = next(iter(self._rt_k_etag_cache))
+                self._rt_k_etag_cache.pop(oldest_key, None)
+            self._rt_k_etag_cache[cache_key] = (etag, result_df.copy())
+
+        return result_df
 
     def daily(
         self,

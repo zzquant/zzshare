@@ -159,16 +159,18 @@ class BaseDataApi:
             make_method()
 
     def _request_with_retry(self, url: str, params: Optional[Dict] = None,
-                            max_retries: Optional[int] = None) -> requests.Response:
+                            max_retries: Optional[int] = None,
+                            headers: Optional[Dict[str, str]] = None) -> requests.Response:
         started = time.monotonic()
         self.request_stats["requests"] += 1
         try:
-            return self._request_with_retry_impl(url, params, max_retries)
+            return self._request_with_retry_impl(url, params, max_retries, headers=headers)
         finally:
             self.request_stats["elapsed_seconds"] += max(0.0, time.monotonic() - started)
 
     def _request_with_retry_impl(self, url: str, params: Optional[Dict] = None,
-                            max_retries: Optional[int] = None) -> requests.Response:
+                            max_retries: Optional[int] = None,
+                            headers: Optional[Dict[str, str]] = None) -> requests.Response:
         if self._closed:
             raise ApiNetworkError("Client is closed; create a new API client")
         retries = self.max_retries if max_retries is None else max_retries
@@ -186,7 +188,8 @@ class BaseDataApi:
             failure = None
             try:
                 self.request_stats["attempts"] += 1
-                response = self._session.get(url, params=params, headers=self.headers, timeout=timeout)
+                req_headers = {**self.headers, **headers} if headers else self.headers
+                response = self._session.get(url, params=params, headers=req_headers, timeout=timeout)
             except requests.exceptions.SSLError as exc:
                 raise ApiNetworkError("TLS verification failed") from exc
             except (requests.Timeout, requests.ConnectionError) as exc:
